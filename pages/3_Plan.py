@@ -1,7 +1,7 @@
 """
 Page 3 · Plan - when each vehicle charges, from tonight until the end of day 3 (role B, Cosmo).
 
-AI notice: Code reviewed and adapted with Claude (Anthropic)
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
 and only shows the results.
 """

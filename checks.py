@@ -1,7 +1,7 @@
 """
 checks.py - input checks for the fleet table (role B, Cosmo).
 
-AI notice: Code reviewed and adapted with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic).
 Test: `pytest tests/test_checks.py`.
 """
 

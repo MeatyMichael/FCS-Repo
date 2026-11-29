@@ -1,7 +1,7 @@
 """
 Page 5 · Savings - what smart charging would have saved with real prices (role B, Cosmo).
 
-AI notice: Code reviewed and adapted with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic).
 It replays the last weeks night by night with the real exchange prices from
 electricity_prices.db and the fleet from the Fleet page: once charging the
 moment each van is plugged in, once with the linear program in ladeplanung.py

@@ -1,7 +1,7 @@
 """
 Page 2 · Fleet - the vehicles, editable like a spreadsheet (role B, Cosmo).
 
-AI notice: Code reviewed and adapted with Claude (Anthropic)
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The vans are read from and saved to the tables vehicles and schedule in
 electricity_prices.db. The input checks are in checks.py.
 """

@@ -1,7 +1,7 @@
 """
 Page 6 · Forecast - how good is our price forecast? (role B shows it, C computes it)
 
-AI notice: Code reviewed and adapted with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic).
 The numbers come from modell.get_model_results(), a stub until C's model is ready.
 """
 
