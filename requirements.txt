@@ -1,0 +1,9 @@
+streamlit>=1.67   # light/dark mode and the email field need a recent version
+pandas>=2.0
+numpy>=1.26
+altair>=5.0
+matplotlib>=3.8
+scipy>=1.11       # linprog for the charging plan (ladeplanung.py)
+requests
+holidays
+pytest>=8.0
