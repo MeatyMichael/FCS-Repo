@@ -1,7 +1,7 @@
 """
 Page 7 · Company - the company's profile and depot (role B, Cosmo).
 
-AI notice: Code reviewed and adapted with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 
 Why there is no login: each company runs its own copy of the app with its
 own electricity_prices.db, so nobody else sees its vans. The profile is

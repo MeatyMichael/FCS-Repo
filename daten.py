@@ -21,6 +21,7 @@ What the pages use:
     get_setting(key, default) / save_setting(key, value)
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
     published_until(), data_source(), ml_forecast_until(), get_meter(typical_kwh, days)
+    get_forecast_history()           -> all stored ML forecasts and the real prices (Forecast page)
 """
 
 import os
@@ -296,6 +297,44 @@ def ml_forecast_until():
     last = connection.execute("SELECT MAX(time_utc) FROM predictions").fetchone()[0]
     connection.close()
     return None if last is None else pd.Timestamp(last, tz="UTC").tz_convert(TZ)
+
+
+def get_forecast_history():
+    """Every forecast that ml_model.py has stored, and the real prices to compare them with.
+
+    Returns two things:
+        forecasts: DataFrame with created_at (when the forecast was made, UTC text),
+                   ts (the hour it is for, Swiss time) and predicted (Rp./kWh)
+        actual: the real exchange price in Rp./kWh for every published hour from
+                8 days before the first forecast hour on (the rule "same hour last
+                week" needs them), as a Series with the hour (Swiss time) as index
+    Both are empty while BuildDB.py has not downloaded the prices or
+    ml_model.py has not run yet.
+    """
+    forecasts = pd.DataFrame(columns=["created_at", "ts", "predicted"])
+    actual = pd.Series(dtype=float)
+    if not database_ready():
+        return forecasts, actual
+
+    connection = _connect()   # also makes sure the table predictions exists
+    stored = pd.read_sql("SELECT created_at, time_utc, predicted_rp_kwh FROM predictions", connection)
+    if not stored.empty:
+        # The times are text like "2026-11-23 17:00", so they can be compared like words
+        first = pd.Timestamp(stored["time_utc"].min()) - pd.Timedelta(days=8)
+        known = pd.read_sql("SELECT time_utc, price_rp_kwh FROM prices_ch WHERE time_utc >= ?",
+                            connection, params=(first.strftime(TIME_FORMAT),))
+    connection.close()
+    if stored.empty:
+        return forecasts, actual
+
+    forecasts = pd.DataFrame({
+        "created_at": stored["created_at"],
+        "ts": pd.to_datetime(stored["time_utc"], utc=True).dt.tz_convert(TZ),
+        "predicted": stored["predicted_rp_kwh"],
+    })
+    hours = pd.to_datetime(known["time_utc"], utc=True).dt.tz_convert(TZ)
+    actual = pd.Series(known["price_rp_kwh"].to_numpy(), index=pd.DatetimeIndex(hours))
+    return forecasts, actual
 
 
 def data_source():

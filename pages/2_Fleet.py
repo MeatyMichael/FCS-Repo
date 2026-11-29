@@ -1,7 +1,7 @@
 """
 Page 2 · Fleet - the vehicles, editable like a spreadsheet (role B, Cosmo).
 
-AI notice: Code reviewed and adapted with Claude (Anthropic)
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The vans are read from and saved to the tables vehicles and schedule in
 electricity_prices.db. The input checks are in checks.py.
 """
@@ -25,6 +25,9 @@ st.markdown("Your vehicles and their usual week. Each evening, update how full e
 if "fleet_message" in st.session_state:
     st.success(st.session_state.pop("fleet_message"))
 
+# The table editor below needs a fixed starting table (fleet_base). Streamlit keeps the
+# user's edits under the key "fleet_editor", so the start is only set again when the
+# editor starts fresh (first visit, or after Save / Undo).
 if "fleet_editor" not in st.session_state:
     st.session_state.fleet_base = st.session_state.fleet.copy()
 
@@ -41,6 +44,7 @@ columns = {
         "Reserve (%)", min_value=0, max_value=100, step=1, default=30,
         help="The battery never goes below this, for detours and cold days."),
 }
+# One km column per weekday: "Mon km", "Tue km", ...
 for column, day in zip(KM_COLUMNS, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]):
     columns[column] = st.column_config.NumberColumn(f"{day} km", min_value=0, step=1)
 
@@ -52,7 +56,7 @@ edited = st.data_editor(
     width="stretch",
     column_config=columns,
 )
-st.session_state.fleet = edited
+st.session_state.fleet = edited   # the other pages use the edited table at once, even before saving
 
 # check_fleet() (checks.py) returns a list of messages; an empty list means all is fine.
 errors = check_fleet(edited, types)
@@ -78,7 +82,7 @@ st.markdown(f"**{len(vans)} vans.** {tomorrow:%A}'s routes need "
             f"**{route_kwh(vans, tomorrow).sum():.0f} kWh** (km × what the vehicle type uses).")
 # Save to the database
 complete = complete_rows(edited)
-b1, b2, _ = st.columns([1, 1, 3])
+b1, b2, _ = st.columns([1, 1, 3])   # two narrow columns for the buttons, the wide third stays empty
 # Saving is only allowed when the checks found nothing (errors is empty)
 if b1.button("Save changes", type="primary", disabled=bool(errors), width="stretch"):
     save_fleet(complete, types)
