@@ -1,6 +1,10 @@
 """
-this file helps define code used by all pages of the app (mainly for UI (user interface) and UE (user experience))
-this file continues to be improved and adapted depending on the needs of the team
+ui_helpers.py - small helpers shared by all pages (role B, Cosmo).
+
+This file helps define code used by all pages of the app (mainly for UI (user interface) and UE (user experience)).
+It continues to be improved and adapted depending on the needs of the team.
+
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 """
 
 from datetime import datetime, timedelta
@@ -10,11 +14,17 @@ import streamlit as st
 
 from daten import KM_COLUMNS, TZ, get_fleet, get_setting, get_tariffs
 
+# The choices of "Vans leave with" on the Plan page: 0 = just the next tour plus the
+# reserve (the rule of the linear program), or at least 50 %, 60 %, ..., 100 %
+LEAVE_CHOICES = [0, 50, 60, 70, 80, 90, 100]
+
+
 def init_state():
     """Puts the default values into st.session_state, but only once.
-    Streamlit runs the whole script again on every click, so normal variables start fresh each time. st.session_state works like a dictionary
-    and is shared by all pages. 
-    The fleet, the tariffs, and the number of chargers come from electricity_prices.db
+
+    Streamlit runs the whole script again on every click, so normal variables start fresh each time.
+    st.session_state works like a dictionary and is shared by all pages.
+    The fleet, the tariffs, the number of chargers and "Vans leave with" come from electricity_prices.db
     """
 
     defaults = {
@@ -34,6 +44,11 @@ def init_state():
         st.session_state.chargers = int(get_setting("num_charging_stations", 4))
     if "fleet" not in st.session_state:
         st.session_state.fleet = get_fleet()
+    if "leave_with" not in st.session_state:
+        # Saved in the table settings; rounded to the nearest choice of the slider (e.g. 83 -> 80)
+        saved = float(get_setting("leave_with_percent", 0))
+        st.session_state.leave_with = min(LEAVE_CHOICES, key=lambda choice: abs(choice - saved))
+
 
 # The company profile (Company page). Stored in the table settings, like the tariff.
 COMPANY_FIELDS = ["company_name", "depot_address", "contact_name", "contact_email", "contact_phone"]
@@ -139,10 +154,3 @@ def next_departure(departure, after):
     if candidate <= after:
         candidate += timedelta(days=1)
     return candidate
-
-
-def fmt_hours(start, end):
-    """'02:00–05:00', or '–' if there is nothing to show."""
-    if start is None or end is None or start == end:
-        return "–"
-    return f"{start:%H:%M}–{end:%H:%M}"

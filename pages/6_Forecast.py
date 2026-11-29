@@ -1,10 +1,7 @@
-"""Page 6 · Forecast - how good is our price forecast?"""
 """
 Page 6 · Forecast - how good is our price forecast? (role B shows it, C computes it)
 
-Generated with Claude (Anthropic) on 19 Nov 2026 as a starting skeleton,
-changed on 23 and 27 Nov 2026 to match the team database (ml_data, predictions)
-and on 27 Nov 2026 for the new look.
+AI notice: Code created with Claude (Anthropic).
 The numbers come from modell.get_model_results(), a stub until C's model is ready.
 """
 
@@ -32,7 +29,7 @@ if results.get("placeholder"):
 # Three tabs, so the page stays short: numbers, what the forecast is used for, method
 accuracy, forecast, how = st.tabs(["Accuracy", "Tonight and after", "How it works"])
 
-#our model against the simple rule (grading criterion 5: ML) 
+# Our model against the simple rule (grading criterion 5: ML)
 with accuracy:
     c1, c2, c3 = st.columns(3)
     c1.metric("Simple rule, average error", f"{results['baseline_mae']:.2f} Rp./kWh",
@@ -43,13 +40,13 @@ with accuracy:
     st.altair_chart(grafiken.actual_vs_predicted(results["test"]), width="stretch")
     st.caption("Test period: weeks the model never saw during training (split by time, not shuffled).")
 
- #where the forecast is used
+# Where the forecast is used
 with forecast:
     st.write("The exchange publishes prices only until tomorrow night. For the night after, "
              "the Plan page uses C's forecast from the table predictions in electricity_prices.db. "
              "While that table is empty, it takes the price of the same hour one week earlier.")
 
-#the method in plain words (
+# The method in plain words
 with how:
     st.markdown(
         """

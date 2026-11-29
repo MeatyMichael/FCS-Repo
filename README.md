@@ -20,7 +20,7 @@ The exchange only publishes prices **up to tomorrow** (around 13:00). To plan ch
 
 ## Installation and start
 
-Requirements: **Python 3.10 or newer**.
+Requirements: **Python 3.11 or newer** (Streamlit 1.67 does not install on older versions).
 
 ```bash
 pip install -r requirements.txt
@@ -165,7 +165,58 @@ The hold-out includes a doubling of the price level. Relative to the price level
 
 ## Part 3: App
 
-*To be written by the app team.*
+The app is a Streamlit multipage app: `app.py` sets up the page, the menu and the sidebar, and each page is one file in `pages/`. Start it with `python -m streamlit run app.py` after `python BuildDB.py` has built the database. Without the database the app still runs, with made-up prices and the sample fleet, and says so in the sidebar.
+
+### Pages
+
+| Page | What it shows | Grading point |
+|---|---|---|
+| **Prices** | The cheapest hour tonight, tonight hour by hour in traffic-light colours, and the whole day as a chart (cheapest plugged-in hours in green, plug-in time shaded blue). | 1, 3 |
+| **Fleet** | The vehicles as an editable table (arrival, departure, charge on arrival, reserve, km per weekday) with input checks. Saved to the tables `vehicles` and `schedule`. | 2, 4 |
+| **Plan** | The charging plan of each vehicle from tonight until the end of day 3, from the linear program in `ladeplanung.py`, with four key figures (price now, cost with the plan, cost when charging on arrival, share saved). Setting "Vans leave with", a switch "Our plan / Charging on arrival" for the chart, the charge level of one vehicle over the whole plan, CSV download. "Simulate tonight" saves the plan in `charging_plan` and hands it to the Depot page. | 3, 4, 5 |
+| **Depot** | The simulated depot (the professor's "simulate the connection"): a clock that runs by itself ("Play the night") or hour by hour, one tile per van with pauses between charging sessions, the live power, notifications, and simulated meter data. | 4 |
+| **Savings** | The last 4 weeks, 3 months or 12 months replayed night by night with the real prices and the same linear program: CHF saved, saving per van and year, a heatmap of the average price by weekday and hour, and the saving for a bigger depot. | 1, 2, 3 |
+| **Forecast** | How good the price forecast is (`modell.py`). | 5 |
+| **Company** | The company profile and the number of chargers, saved in `settings`. | 4 |
+| **About** | The problem, how the app works, the data sources and what we simplify. | 1 |
+
+### Files
+
+| File | Content |
+|---|---|
+| `app.py` | Page setup, logo, menu, sidebar (company, tariff, data source). Calls `BuildDB.update_if_needed()` so the prices stay up to date. |
+| `ui_helpers.py` | Helpers shared by the pages: session state, tariff text, price colours, depot hours, charging on arrival. |
+| `checks.py` | Input checks for the fleet table. |
+| `ladeplanung.py` | The charging plan (task A): one linear program per vehicle (`scipy.optimize.linprog`) until the end of day 3, the comparison "charging on arrival", and the depot hours and tours of each vehicle. |
+| `depot.py` | The simulated depot: status, charge level, notifications and power of each van at a given time. |
+| `daten.py` | All database access of the app: prices with the tariff (real prices, then the ML forecast from `predictions`), fleet, settings, saved plans, simulated meter data. |
+| `grafiken.py` | The Altair charts of the Plan and Depot pages. |
+| `modell.py` | Placeholder for the Forecast page (prediction quality, task C). |
+| `.streamlit/config.toml` | The look of the app, in light and dark mode. |
+| `tests/` | `pytest` tests for the checks, the depot, the database and every page. |
+
+### How the pages work together
+
+1. The tariff (sidebar), the fleet (Fleet page), "Vans leave with" (Plan page) and the company profile are kept in `st.session_state` while the app is open, and in `electricity_prices.db` for the next time.
+2. The Plan page asks `daten.get_prices()` for every hour from tonight until the end of day 3: real exchange prices for day 0 and day 1, the newest forecast of `ml_model.py` (table `predictions`) for day 2 and day 3. Without a forecast, the same hour one week earlier stands in, and the page says so. `ladeplanung.plan_fleet()` then plans every vehicle. The page never computes a plan itself.
+3. "Simulate tonight" hands tonight's part of the plans to the Depot page, which only asks `depot.py` what each van is doing at the simulated time.
+4. The Savings page uses the same linear program on the real prices of the past, so it shows what the plan would have saved.
+
+### The charging plan (linear program)
+
+For every vehicle and every hour, `plan_vehicle()` decides how many kWh to take from the grid:
+
+- **Minimise** the sum over all hours of price × kWh (exchange price plus the tariff, peak surcharge included).
+- **Before every departure** the next tour (km of that weekday × consumption) plus the reserve must be in the battery, or more if "Vans leave with" asks for it.
+- **Never more than 100 %**, also at the end of the plan (this matters when prices are negative).
+- **Only in the depot**, at most with the charger's power. A day with 0 km (Sunday in the sample fleet) counts as a whole day in the depot, so Saturday evening to Monday morning is one long window.
+- 90 % of the grid energy reaches the battery (charging losses, as in `ML_CONCEPT.md`).
+
+The plan runs until the end of day 3, but only tonight's part is carried out; the next day after 13:00 the app plans again with new prices. The comparison "charging on arrival" charges at full power from the moment a vehicle arrives until its next tour fits. Both charge the same energy, so the difference in cost is the saving the page shows. Each vehicle is planned on its own, because there is one charger per vehicle (`ML_CONCEPT.md`, step 6).
+
+### Tests
+
+`pytest` runs all tests in an empty temporary folder, with the sample fleet and made-up prices, so the real `electricity_prices.db` is never changed.
 
 ## Team contributions
 
@@ -174,3 +225,5 @@ The hold-out includes a doubling of the price level. Relative to the price level
 ## Use of generative AI
 
 The code in `BuildDB_v2.py`, `ml_model.py`, `01_data_analysis.ipynb` and `02_ml_model.ipynb` was created with the help of Claude (Anthropic) and was reviewed and adapted by the team.
+
+The app code (`app.py`, `pages/`, `ui_helpers.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, the placeholder `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan ("Plan bis zur Abgabe", task A). Every file has a one-line AI notice at the top.

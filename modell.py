@@ -1,10 +1,10 @@
 """
 modell.py - STUB (placeholder) for role C (ML).
 
-Generated with Claude (Anthropic) on 19 Nov 2026 so that the Model page has
-numbers to show. THE NUMBERS ARE FAKE. C replaces this file with the real
-model (features, time-based split, linear regression vs the baseline
-"same hour last week") and keeps the function name and the dictionary keys.
+AI notice: Code created with Claude (Anthropic).
+It gives the Forecast page numbers to show. THE NUMBERS ARE FAKE. C replaces
+this file with the real model results and keeps the function name and the
+dictionary keys.
 """
 
 from datetime import datetime, timedelta

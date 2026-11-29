@@ -1,9 +1,8 @@
 """
 checks.py - input checks for the fleet table (role B, Cosmo).
 
-Generated with Claude (Anthropic) on 19 Nov 2026 (rules and tests),
-changed on 23 Nov 2026 for the team database's fleet table; the function
-body was written by Claude on 27 Nov 2026. Test: `pytest tests/test_checks.py`.
+AI notice: Code created with Claude (Anthropic).
+Test: `pytest tests/test_checks.py`.
 """
 
 import pandas as pd  # pd.isna(value) is True for an empty cell

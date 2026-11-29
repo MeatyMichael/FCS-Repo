@@ -1,10 +1,12 @@
-""" 
+"""
+Page 1 · Prices - shows when electricity is cheap (role B, Cosmo).
 
-Page 1-Prices, shows when electricity is cheap 
-Inspiration from the design and layout were taken from weather Apps, like MeteoSuisse and Apple Weather. 
-The Layout follows the following points: 
-First the answer the people / and companys look for, then night by hour, followed by the whole day displayed as a chart. 
+Inspiration for the design and layout was taken from weather apps, like MeteoSwiss and Apple Weather.
+The layout follows these points:
+first the answer the people and companies look for, then the night hour by hour,
+followed by the whole day displayed as a chart.
 
+AI notice: Code reviewed and adapted with Claude (Anthropic).
 """
 from datetime import datetime, timedelta
 
@@ -67,8 +69,21 @@ prices["hour"] = prices["ts"].dt.hour
 prices["plugged_in"] = (prices["hour"] >= arrive) | (prices["hour"] < leave)
 night = prices[prices["plugged_in"]]  # the hours when all vans are plugged in
 
+# The 3 cheapest hours while all vans are plugged in, e.g. [2, 3, 4].
+# nsmallest(3, "rp_kwh") keeps the 3 rows with the lowest price.
+cheap_hours = list(night.nsmallest(3, "rp_kwh")["hour"])
+# One colour per bar (list comprehension): green for a cheap hour, grey for the
+# others. Green = cheap, like the hours above.
+colours = [grafiken.GREEN if hour in cheap_hours else grafiken.GREY for hour in prices["hour"]]
+
 fig, ax = plt.subplots(figsize=(10, 3))
-ax.bar(prices["hour"], prices["rp_kwh"], color=grafiken.GREY)
+ax.bar(prices["hour"], prices["rp_kwh"], color=colours)
+# Light blue background = all vans are plugged in: in the evening from the
+# arrival until midnight, and at night from midnight until the departure.
+# The bars stand on whole hours (2 = 02:00), so the shading starts and ends
+# half an hour before, at the edge of a bar.
+ax.axvspan(arrive - 0.5, 23.5, color=grafiken.BLUE, alpha=0.1)
+ax.axvspan(-0.5, leave - 0.5, color=grafiken.BLUE, alpha=0.1)
 ax.set_xticks(range(24))         # one label per hour: 0, 1, ..., 23
 ax.set_xlabel("Hour", color=grafiken.LINE)
 ax.set_ylabel("Rp./kWh", color=grafiken.LINE)
@@ -80,8 +95,15 @@ ax.tick_params(length=0, colors=grafiken.LINE)          # no tick marks, grey nu
 fig.patch.set_alpha(0)        # see-through background instead of a white box,
 ax.set_facecolor("none")      # so the chart fits light and dark mode
 st.pyplot(fig)
+plt.close(fig)                # free the memory of the figure after showing it
 
-st.caption(f"All vans are in the depot from {arrive:02d}:00 to {leave:02d}:00 (from the Vans page). "
+# The same in words, e.g. "Cheapest while plugged in: 02:00, 03:00, 04:00"
+if cheap_hours:
+    hours_text = ", ".join(f"{hour:02d}:00" for hour in sorted(cheap_hours))
+    st.markdown(f"Cheapest while plugged in: **{hours_text}** (green). "
+                "Blue background: all vans are plugged in.")
+
+st.caption(f"All vans are in the depot from {arrive:02d}:00 to {leave:02d}:00 (from the Fleet page). "
            f"Price = exchange price (Energy-Charts) + your tariff “{tariff['name']}”: "
            f"{describe_tariff(tariff)}.")
 

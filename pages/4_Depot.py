@@ -1,4 +1,9 @@
-""" Depot displayed like a smart home app """
+"""
+Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
+
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
+"""
 
 from datetime import timedelta
 
@@ -6,7 +11,7 @@ import streamlit as st
 
 import grafiken
 from daten import KM_COLUMNS, get_meter, get_vehicle_types
-from depot import changes, soc_at, status_at
+from depot import changes, events_until, load_kw, soc_at, status_at
 from ui_helpers import complete_rows, init_state, with_types
 
 init_state()
@@ -19,72 +24,137 @@ if not plans:
     st.page_link("pages/3_Plan.py", label="Go to Plan", icon=":material/battery_charging_full:")
     st.stop()
 
+night_end = max(plan["end"] for plan in plans)   # when the last van is ready
+# How far "Play the night" moves the clock each time: 30 minutes, or 1 hour for a
+# long night (a weekend plan can last until Monday morning)
+long_night = night_end - st.session_state.sim_start > timedelta(hours=18)
+STEP = timedelta(hours=1) if long_night else timedelta(minutes=30)
+SPEED = 0.8                    # seconds between two steps while it plays
+
+if "playing" not in st.session_state:
+    st.session_state.playing = False
+
+
+def move_clock(step):
+    """Move the simulated clock forward and remember a pop-up for every van that changed."""
+    old = st.session_state.clock
+    new = old + step
+    st.session_state.clock = new
+    # changes() gives e.g. ["Van 1 started charging"], shown as pop-ups below
+    st.session_state.pending_toasts += changes(plans, old, new)
+
 
 def advance_clock():
-    """Button callback: move the simulated clock one hour forward.
+    """Button callback: one hour forward (this also stops the playback).
 
-    A callback runs BEFORE the page is drawn again, so the title and the
-    tiles already show the new time.
+    A callback runs BEFORE the page is drawn again, so the tiles already
+    show the new time.
     """
-    old = st.session_state.clock
-    new = old + timedelta(hours=1)
-    st.session_state.clock = new
-    # e.g. ["Van 1 started charging"], shown as pop-ups below
-    st.session_state.pending_toasts = changes(plans, old, new)
+    st.session_state.playing = False
+    move_clock(timedelta(hours=1))
 
 
 def reset_clock():
-    """Button callback: back to the moment the vans were plugged in."""
+    """Button callback: back to the moment the first van was plugged in."""
+    st.session_state.playing = False
     st.session_state.clock = st.session_state.sim_start
     st.session_state.pending_toasts = []
 
 
-# Notifications from the last "+1 hour" click
-for message in st.session_state.pending_toasts:
-    st.toast(message, icon=":material/ev_station:")
-st.session_state.pending_toasts = []
+def toggle_play():
+    """Button callback: start or pause the playback. After the end of the night it starts over."""
+    if not st.session_state.playing and st.session_state.clock >= night_end:
+        reset_clock()
+    st.session_state.playing = not st.session_state.playing
 
-# The simulated time and the buttons to move it forward. The title is updated on every click.
-clock = st.session_state.clock
-st.title(f"Depot · {clock:%a %H:%M}")
-st.caption("Simulated time. Press “+1 hour” to let the night go on.")
+
+st.title("Depot")
+st.caption("A simulated night in your depot. Press “Play the night” and watch the vans charge, "
+           "or go forward one hour at a time.")
 # Buttons on the left: pop-ups appear on the right and would cover them there.
-b1, b2, _ = st.columns([1, 1, 4])
-b1.button("+1 hour", on_click=advance_clock, type="primary", width="stretch")
-b2.button("Reset", on_click=reset_clock, width="stretch")
-
-# One tile per vehicle
-# status_at() says for each van: "scheduled", "charging" or "ready",
-# e.g. {"Van 1": "charging", "Van 2": "ready"}
-statuses = status_at(plans, clock)
+b1, b2, b3, _ = st.columns([1.4, 1, 1, 2.6])
+if st.session_state.playing:
+    b1.button("Pause", on_click=toggle_play, icon=":material/pause:", type="primary", width="stretch")
+else:
+    b1.button("Play the night", on_click=toggle_play, icon=":material/play_arrow:", type="primary",
+              width="stretch")
+b2.button("+1 hour", on_click=advance_clock, width="stretch")
+b3.button("Reset", on_click=reset_clock, width="stretch")
 
 # What each status looks like: text and badge colour
 LOOK = {
-    "scheduled": ("Starts at {start:%H:%M}", "blue"),
-    "charging": ("Charging until {end:%H:%M}", "green"),   # green like a charging phone
+    "scheduled": ("Starts {start:%a %H:%M}", "blue"),
+    "charging": ("Charging", "green"),                       # green like a charging phone
+    "paused": ("Waits for a cheaper hour", "violet"),        # between two charging sessions
     "ready": ("Ready", "gray"),
 }
 
-# One tile per vehicle, two per row. Like the battery widget on a phone:
-# the name and what it is doing on the left, the charge level big on the right.
-columns = st.columns(2)
-for i, plan in enumerate(plans):
-    with columns[i % 2].container(border=True):
-        status = statuses.get(plan["name"])
-        text, colour = LOOK.get(status, ("?", "gray"))
-        soc = soc_at(plan, clock)
-        left, right = st.columns([3, 1], vertical_alignment="center")
-        left.markdown(f"**{plan['name']}**")
-        left.badge(text.format(**plan), color=colour)
-        right.markdown(f"## {soc:.0f} %", text_alignment="right", anchors=False)
-        st.progress(min(1.0, soc / 100))
 
-#The whole night as a timeline 
-st.subheader("Tonight's plan")
-st.altair_chart(grafiken.timeline_chart(plans, clock), width="stretch")
-st.caption("Green: when each vehicle charges. Blue line: the simulated time.")
+# A fragment is a part of the page that can be redrawn on its own. While
+# "Play the night" is on, Streamlit runs this function again every SPEED
+# seconds by itself (run_every), so the clock moves without any click.
+@st.fragment(run_every=SPEED if st.session_state.playing else None)
+def live_depot():
+    """The clock, one tile per van, the timeline and the notifications."""
+    if st.session_state.playing:
+        if st.session_state.clock >= night_end:   # all vans are ready: stop playing
+            st.session_state.playing = False
+            st.rerun()                             # redraw the whole page, the button says "Play" again
+        move_clock(STEP)
 
-#Simulated electricity meter (Salman) asked for simulated consumption data)
+    # Pop-ups for the vans that changed (after "+1 hour" or a step of "Play")
+    for message in st.session_state.pending_toasts:
+        st.toast(message, icon=":material/ev_station:")
+    st.session_state.pending_toasts = []
+
+    clock = st.session_state.clock
+    # status_at() says for each van: "scheduled", "charging", "paused" or "ready",
+    # e.g. {"Van 1": "charging", "Van 2": "ready"}
+    statuses = status_at(plans, clock)
+    counts = list(statuses.values())
+
+    # The simulated time big, and the depot in one line, like the top of a smart-home app
+    st.markdown(f"## {clock:%a %H:%M}", anchors=False)
+    st.markdown(f":green-badge[{counts.count('charging')} charging] "
+                f":blue-badge[{counts.count('scheduled') + counts.count('paused')} waiting] "
+                f":gray-badge[{counts.count('ready')} ready] "
+                f"  The depot draws **{load_kw(plans, clock):.0f} kW** right now.")
+
+    # One tile per vehicle, two per row. Like the battery widget on a phone:
+    # the name and what it is doing on the left, the charge level big on the right.
+    columns = st.columns(2)
+    for i, plan in enumerate(plans):
+        with columns[i % 2].container(border=True):
+            status = statuses.get(plan["name"])
+            text, colour = LOOK.get(status, ("?", "gray"))
+            soc = soc_at(plan, clock)
+            left, right = st.columns([3, 1], vertical_alignment="center")
+            left.markdown(f"**{plan['name']}**")
+            left.badge(text.format(**plan), color=colour)
+            right.markdown(f"## {soc:.0f} %", text_alignment="right", anchors=False)
+            st.progress(min(1.0, soc / 100))
+            if "departure" in plan:   # plans made before this version have no departure
+                st.caption(f"Leaves {plan['departure']:%a %H:%M}")
+
+    # The whole night as a timeline
+    st.subheader("Tonight's plan")
+    st.altair_chart(grafiken.timeline_chart(plans, clock), width="stretch")
+    st.caption("Green: when each vehicle charges. Blue line: the simulated time.")
+
+    # Notifications, newest first, like the notification centre of a phone.
+    # events_until() works them out from the plans, so "Reset" empties the list by itself.
+    st.subheader("Notifications")
+    events = events_until(plans, clock)
+    with st.container(border=True):
+        if not events:
+            st.caption("Nothing has happened yet tonight.")
+        for time, text in reversed(events[-6:]):   # the last 6, newest on top
+            st.markdown(f":material/ev_station: **{time:%H:%M}**  {text}")
+
+
+live_depot()
+
+# Simulated electricity meter (Salman asked for simulated consumption data)
 st.subheader("Depot consumption, last 30 days")
 # A van charges about what its average route uses (Monday to Saturday)
 vans = complete_rows(with_types(st.session_state.fleet, get_vehicle_types()))
