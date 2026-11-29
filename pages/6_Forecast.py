@@ -74,17 +74,18 @@ def load_history():
 
 
 st.subheader("Live check")
-st.markdown("Every day, `ml_model.py` stores a new forecast. Once the exchange has published the real "
+st.markdown("Every day, the app runs `ml_model.py` and stores a new forecast. Once the exchange has published the real "
             "prices of those days, the app compares the two.")
 forecasts, actual = load_history()
 checked = modell.check_forecasts(forecasts, actual)
 
 if not database_ready():
-    st.info("No real prices in electricity_prices.db yet. Run `python BuildDB.py` once, "
-            "then `python ml_model.py` every day after 13:00.", icon=":material/info:")
+    st.info("No real prices in electricity_prices.db yet. Run `python BuildDB.py` once. "
+            "After that, the app makes a new forecast by itself every day.", icon=":material/info:")
 elif forecasts.empty:
-    st.info("No forecasts stored yet. Run `python ml_model.py` every day after 13:00. "
-            "Two days later the first forecast can be checked here.", icon=":material/info:")
+    st.info("No forecasts stored yet. The app makes one by itself every day once the new prices are in "
+            "(this needs LightGBM: `pip install lightgbm`). Two days later the first forecast can be "
+            "checked here.", icon=":material/info:")
 elif checked.empty:
     first = forecasts["ts"].min()
     st.info(f"{forecasts['created_at'].nunique()} forecast(s) stored. The first one is for "

@@ -176,7 +176,8 @@ if prices["is_forecast"].any():
         st.caption("≈ = planned with forecast prices: our ML model (ml_model.py) predicts day 2 and day 3.")
     else:
         st.caption("≈ = planned with stand-in prices (the same hour one week earlier), because the "
-                   "database has no ML forecast for these days yet. Run `python ml_model.py`.")
+                   "database has no ML forecast for these days yet. The app makes one by itself once the new "
+                   "prices are in (after about 13:00).")
 
 # Fleet per hour
 st.subheader("Hour by hour")
