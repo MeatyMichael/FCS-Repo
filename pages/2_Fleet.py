@@ -18,7 +18,7 @@ init_state()
 types = get_vehicle_types()
 
 st.title("Fleet")
-st.markdown("Your vehicles and their usual week. Each evening, update how full each battery is. "
+st.markdown("Your vehicles and their usual week (km per weekday). Each evening, update how full each battery is. "
             "Changes count right away; **Save changes** keeps them for next time.")
 
 # A message from the last click on Save (shown once, after the page reloads)
@@ -38,15 +38,16 @@ columns = {
     "depot_arrival": st.column_config.TimeColumn("Arrives", format="HH:mm", default=time(18, 0)),
     "depot_departure": st.column_config.TimeColumn("Leaves", format="HH:mm", default=time(7, 0)),
     "battery_percent": st.column_config.NumberColumn(
-        "Charge on arrival (%)", min_value=0, max_value=100, step=1,
+        "Charge %", min_value=0, max_value=100, step=1,
         help="How full the battery is when the van comes back. Update it every evening."),
     "min_reserve_percent": st.column_config.NumberColumn(
-        "Reserve (%)", min_value=0, max_value=100, step=1, default=30,
+        "Reserve %", min_value=0, max_value=100, step=1, default=30,
         help="The battery never goes below this, for detours and cold days."),
 }
-# One km column per weekday: "Mon km", "Tue km", ...
-for column, day in zip(KM_COLUMNS, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]):
-    columns[column] = st.column_config.NumberColumn(f"{day} km", min_value=0, step=1)
+# One km column per weekday: "Mon", "Tue", ... (short names, so the whole week fits on the screen)
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+for column, day in zip(KM_COLUMNS, DAYS):
+    columns[column] = st.column_config.NumberColumn(day[:3], min_value=0, step=1, help=f"km driven on {day}")
 
 edited = st.data_editor(
     st.session_state.fleet_base,
@@ -99,4 +100,4 @@ with st.expander("Vehicle types"):
                  column_config={"name": "Type", "battery_kwh": "Battery (kWh)",
                                 "consumption_kwh_100km": "Uses (kWh per 100 km)",
                                 "charging_power_kw": "Charger (kW)"})
-    st.caption("Guide values from BuildDB.py. E adds datasheet sources.")
+    st.caption("Typical values for each vehicle type, from BuildDB.py.")

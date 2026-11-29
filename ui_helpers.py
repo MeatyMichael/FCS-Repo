@@ -80,7 +80,7 @@ def describe_tariff(tariff):
         text += (f", +{tariff['peak_surcharge_rp_kwh']:.1f} from "
                  f"{int(tariff['peak_start'])}:00 to {int(tariff['peak_end'])}:00")
     if tariff["source"] == "PLACEHOLDER":
-        text += " (placeholder values)"
+        text += " (example values)"
     return text
 
 
