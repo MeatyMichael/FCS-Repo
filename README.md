@@ -24,18 +24,18 @@ Requirements: **Python 3.11 or newer** (Streamlit 1.67 does not install on older
 
 ```bash
 pip install -r requirements.txt
-python BuildDB_v2.py                   # builds electricity_prices.db (first run: a few minutes)
+python BuildDB.py                   # builds electricity_prices.db (first run: a few minutes)
 python ml_model.py                     # predicts D+2 and D+3, writes them to the table "predictions"
 python -m streamlit run app.py         # starts the app
 ```
 
-All files must be in the same folder as `electricity_prices.db`. Run `BuildDB_v2.py` and then `ml_model.py` daily after approx. 13:00. Before that, tomorrow's prices are not published yet. While the app is running it does both by itself: it downloads the new prices (`BuildDB.update_if_needed()`) and then runs the forecast once a day (`modell.update_forecast()`, can take a minute). Running them by hand still works.
+All files must be in the same folder as `electricity_prices.db`. Run `BuildDB.py` and then `ml_model.py` daily after approx. 13:00. Before that, tomorrow's prices are not published yet. While the app is running it does both by itself: it downloads the new prices (`BuildDB.update_if_needed()`) and then runs the forecast once a day (`modell.update_forecast()`, can take a minute). Running them by hand still works.
 
 ---
 
-## Part 1: Data preparation (`BuildDB_v2.py`)
+## Part 1: Data preparation (`BuildDB.py`)
 
-`BuildDB_v2.py` downloads all market and weather data, prepares the features for the ML model and stores everything in one SQLite database, `electricity_prices.db`. It also creates the tables the app works with.
+`BuildDB.py` downloads all market and weather data, prepares the features for the ML model and stores everything in one SQLite database, `electricity_prices.db`. It also creates the tables the app works with.
 
 ### Data sources
 
@@ -114,11 +114,11 @@ The model may only use information that is known at **13:00 on day 0**:
 | Weather model | `ecmwf_ifs025` (fixed, not "best match") | A fixed model keeps the source consistent over time. |
 | Forecast lead time | `_fc_d1` / `_fc_d2` / `_fc_d3` = forecast from 1 / 2 / 3 days before the target hour | "2 days before" means 48 h before the target hour. For day 2 at 18:00 this is day 0 at 18:00, a few hours **after** the decision at 13:00. For weather forecasts the difference is small. The strict variant (3 and 4 days) can be set in `FORECAST_DAYS_AHEAD`. |
 | Start of data | 1 January 2024 | One full year for training plus test months, so the model sees every season. |
-| Storage | SQLite, prices in Rp./kWh | Shared by app, ML script and BuildDB_v2 without extra tools. |
+| Storage | SQLite, prices in Rp./kWh | Shared by app, ML script and BuildDB without extra tools. |
 
 ### Automatic update
 
-The app calls `BuildDB_v2.update_if_needed()` when it opens. If prices are missing (before 13:00: until end of today; after 13:00: until end of tomorrow), the database is updated in the background. Without internet, or if prices are not published yet, the app keeps running with the last known data and tries again after 30 minutes at the earliest. Requests that hit the API limit (HTTP 429) are retried automatically.
+The app calls `BuildDB.update_if_needed()` when it opens. If prices are missing (before 13:00: until end of today; after 13:00: until end of tomorrow), the database is updated in the background. Without internet, or if prices are not published yet, the app keeps running with the last known data and tries again after 30 minutes at the earliest. Requests that hit the API limit (HTTP 429) are retried automatically.
 
 ### Known limitations
 
@@ -224,6 +224,6 @@ The plan runs until the end of day 3, but only tonight's part is carried out; th
 
 ## Use of generative AI
 
-The code in `BuildDB_v2.py`, `ml_model.py`, `01_data_analysis.ipynb` and `02_ml_model.ipynb` was created with the help of Claude (Anthropic) and was reviewed and adapted by the team.
+The code in `BuildDB.py`, `ml_model.py`, `01_data_analysis.ipynb` and `02_ml_model.ipynb` was created with the help of Claude (Anthropic) and was reviewed and adapted by the team.
 
 The app code (`app.py`, `pages/`, `ui_helpers.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan ("Plan bis zur Abgabe", task A). Every file has a one-line AI notice at the top.
