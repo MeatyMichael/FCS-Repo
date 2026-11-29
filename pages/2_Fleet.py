@@ -1,4 +1,10 @@
-"""Page 2 · the fleet, editable like a spreadsheet """
+"""
+Page 2 · Fleet - the vehicles, editable like a spreadsheet (role B, Cosmo).
+
+AI notice: Code reviewed and adapted with Claude (Anthropic)
+The vans are read from and saved to the tables vehicles and schedule in
+electricity_prices.db. The input checks are in checks.py.
+"""
 
 from datetime import datetime, time, timedelta
 
@@ -48,16 +54,12 @@ edited = st.data_editor(
 )
 st.session_state.fleet = edited
 
-try:
-    errors = check_fleet(edited, types)
-except NotImplementedError:
-    errors = None
-    st.warning("Exercise 2 is still open: write check_fleet() in checks.py. Until then nothing is checked.")
-
+# check_fleet() (checks.py) returns a list of messages; an empty list means all is fine.
+errors = check_fleet(edited, types)
 if errors:
     for message in errors:
         st.error(message)
-elif errors == []:
+else:
     st.success("All vehicles look fine.")
 
 
@@ -68,8 +70,8 @@ def reload_from_database():
     del st.session_state["fleet_editor"]  # the editor starts again from fleet_base
     st.rerun()
 
-# Summary
-# --- Summary in one sentence -------------------------------------------------
+
+# Summary in one sentence
 tomorrow = datetime.now(TZ).date() + timedelta(days=1)
 vans = complete_rows(with_types(edited, types))
 st.markdown(f"**{len(vans)} vans.** {tomorrow:%A}'s routes need "
@@ -77,7 +79,7 @@ st.markdown(f"**{len(vans)} vans.** {tomorrow:%A}'s routes need "
 # Save to the database
 complete = complete_rows(edited)
 b1, b2, _ = st.columns([1, 1, 3])
-# Saving is only allowed when the checks found nothing (errors is [] or None)
+# Saving is only allowed when the checks found nothing (errors is empty)
 if b1.button("Save changes", type="primary", disabled=bool(errors), width="stretch"):
     save_fleet(complete, types)
     st.session_state.fleet_message = f"Saved {len(complete)} vehicles."
@@ -87,7 +89,7 @@ if b2.button("Undo changes", width="stretch"):
 if len(complete) < len(edited):
     st.caption("Rows with empty cells are not saved and not planned.")
 
-#Permanent changes to the settings
+# Permanent changes to the settings
 with st.expander("Vehicle types"):
     st.dataframe(types.drop(columns="type_id"), hide_index=True, width="stretch",
                  column_config={"name": "Type", "battery_kwh": "Battery (kWh)",

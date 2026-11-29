@@ -10,9 +10,7 @@ Without the prices the app still opens: the fleet and tariff tables are then
 created with BuildDB.py's sample data, and the prices are made up (the
 sidebar says so).
 
-Generated with Claude (Anthropic): made-up prices on 19 Nov 2026, the
-database version on 23 Nov 2026, English table names on 27 Nov 2026.
-A reviews this file and owns it.
+AI notice: Code created with Claude (Anthropic).
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
@@ -22,7 +20,7 @@ What the pages use:
     get_fleet() / save_fleet(fleet, types) -> the vans with their km per weekday
     get_setting(key, default) / save_setting(key, value)
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
-    published_until(), data_source(), get_meter(typical_kwh, days)
+    published_until(), data_source(), ml_forecast_until(), get_meter(typical_kwh, days)
 """
 
 import os
@@ -290,6 +288,14 @@ def get_prices(tariff_id, start, end):
     df["rp_kwh"] = (df["market_rp"] + surcharge).round(2)
     df["eur_mwh"] = (df["market_rp"] / EUR_CHF * 10).round(1)
     return df[["ts", "eur_mwh", "rp_kwh", "is_forecast"]]
+
+
+def ml_forecast_until():
+    """The last hour that the ML forecast (table predictions, ml_model.py) covers, or None."""
+    connection = _connect()   # also makes sure the table predictions exists
+    last = connection.execute("SELECT MAX(time_utc) FROM predictions").fetchone()[0]
+    connection.close()
+    return None if last is None else pd.Timestamp(last, tz="UTC").tz_convert(TZ)
 
 
 def data_source():

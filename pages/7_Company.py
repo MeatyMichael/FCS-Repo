@@ -1,6 +1,7 @@
 """
 Page 7 · Company - the company's profile and depot (role B, Cosmo).
 
+AI notice: Code reviewed and adapted with Claude (Anthropic).
 
 Why there is no login: each company runs its own copy of the app with its
 own electricity_prices.db, so nobody else sees its vans. The profile is
@@ -40,9 +41,9 @@ with st.form("company"):
     # type="email" and type="phone" give the right keyboard on a phone and a
     # small icon; "email" also checks the format in the browser.
     email = middle.text_input("Email", value=profile["contact_email"], type="email",
-                               placeholder="e.g. fleet@muster.ch")
+                              placeholder="e.g. fleet@muster.ch")
     phone = right.text_input("Phone", value=profile["contact_phone"], type="phone",
-                              placeholder="e.g. 071 123 45 67")
+                             placeholder="e.g. 071 123 45 67")
     saved = st.form_submit_button("Save changes", type="primary")  # True right after the click
 
 if saved:

@@ -1,7 +1,10 @@
 """
+app.py is the entry point of the app: page setup, menu and sidebar as well as other features are determined here.
 
-app.py is the entry point of the app: page setup, menu and sidebar as well as other features are determined here. 
+Start the app with:  python -m streamlit run app.py
+(all files in the same folder as electricity_prices.db, see BuildDB.py)
 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 """
 from pathlib import Path
 
@@ -10,14 +13,16 @@ import streamlit as st
 import BuildDB
 from daten import data_source, database_ready, get_tariffs, save_setting
 from ui_helpers import chosen_tariff, company, describe_tariff, init_state
-# 
+
+# Must be the first Streamlit command, and only once (here, not in the pages).
 st.set_page_config(page_title="VOLT", page_icon=":material/ev_station:", layout="wide")
 
-# this is supposed to add our own simple Logo (images/), shown at the top of the sidebar. 
-# icon_image is the small version for when the sidebar is closed. 
-IMAGES = Path(__file__).parent / "images" # the folder images/ 
+# this is supposed to add our own simple Logo (images/), shown at the top of the sidebar.
+# icon_image is the small version for when the sidebar is closed.
+IMAGES = Path(__file__).parent / "images"  # the folder images/
 st.logo(IMAGES / "logo.png", icon_image=IMAGES / "icon.png", size="large")
-# The menu: Each page is a file in pages/. 
+
+# The menu: Each page is a file in pages/.
 # A dictionary makes groups: "" has no heading, "Settings" gets a small heading.
 pages = {
     "": [
@@ -25,16 +30,17 @@ pages = {
         st.Page("pages/2_Fleet.py", title="Fleet", icon=":material/local_shipping:"),
         st.Page("pages/3_Plan.py", title="Plan", icon=":material/battery_charging_full:"),
         st.Page("pages/4_Depot.py", title="Depot", icon=":material/ev_station:"),
+        st.Page("pages/5_Savings.py", title="Savings", icon=":material/savings:"),
         st.Page("pages/6_Forecast.py", title="Forecast", icon=":material/insights:"),
-        st.Page("pages/5_Savings.py", title="Savings (bonus)", icon=":material/savings:"),
     ],
     "Settings": [
         st.Page("pages/7_Company.py", title="Company", icon=":material/storefront:"),
+        st.Page("pages/8_About.py", title="About", icon=":material/info:"),
     ],
 }
 navigation = st.navigation(pages)
 
-# Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours 
+# Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours
 # (a few seconds) and tries at most every 30 minutes. The very first download (a few minutes) is done by hand with
 # `python BuildDB.py`, so the app never hangs on the first start.
 if database_ready():
@@ -45,17 +51,19 @@ if database_ready():
 
 init_state()
 
+
 def remember_tariff():
     """Callback of the tariff box: store choice in electricity_prices.db for next time."""
     save_setting("selected_tariff", st.session_state.tariff_id)
 
+
 tariffs = get_tariffs()
 tariff_names = dict(zip(tariffs["tariff_id"], tariffs["name"]))  # 1 -> "Exchange price only", ...
-# this defines the sidebar so it is the same on every page. 
+# this defines the sidebar so it is the same on every page.
 # Widgets with a 'key' write their value into st.session_state[key]
 
 profile = company()
-with st.sidebar: 
+with st.sidebar:
     # Defines who is using the app, (the company's account)
     if profile["company_name"]:
         st.markdown(f"**{profile['company_name']}**")
