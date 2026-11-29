@@ -103,7 +103,7 @@ def timeline_chart(plans, now):
     df["start"], df["end"] = _local(df["start"]).values, _local(df["end"]).values
     # Show one extra hour after the last charging, so the last bar is not cut off
     last = max(df["end"].max(), _local([now])[0]) + pd.Timedelta(hours=1)
-    first = df["start"].min()
+    first = min(df["start"].min(), _local([now])[0])   # so the blue line also shows before the first van starts
     domain = [_vega_time(first), _vega_time(last)]
     # A long night (e.g. a weekend) needs the weekday on the axis
     axis_format = "%a %H:%M" if last - first > pd.Timedelta(hours=20) else "%H:%M"
