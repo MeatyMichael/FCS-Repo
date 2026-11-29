@@ -5,7 +5,7 @@ AI notice: Code created with Claude (Anthropic).
 
 The forecast itself comes from ml_model.py (role C): every day after about 13:00
 it predicts the two days after the last known day and appends them to the table
-predictions. This file does not predict anything. It only measures how good
+predictions. This file does not predict anything itself. It measures how good
 those predictions are, in two ways:
 
 1. NOTEBOOK_MAE / NOTEBOOK_DAYS_BETTER: the test from 02_ml_model.ipynb (cell
@@ -16,15 +16,21 @@ those predictions are, in two ways:
    published the real price of an hour that ml_model.py predicted, we compare
    the two, and also check two simple rules on the same hours.
 
+3. forecast_due() and update_forecast(): the app starts ml_model.py by itself,
+   once a day as soon as new prices are in, so nobody has to run it by hand.
+
 Words used below (the same as in ml_model.py):
     known day   the last day whose prices are published (tomorrow after 13:00)
     D+2, D+3    the first and the second day after the known day, i.e. the
                 forecast for the day after tomorrow and the day after that
 """
 
+import threading
+from datetime import timedelta
+
 import pandas as pd
 
-from daten import KM_COLUMNS
+from daten import KM_COLUMNS, TZ, database_ready, ml_forecast_until, published_until
 
 HORIZONS = ["D+2", "D+3"]
 
@@ -181,3 +187,66 @@ def summary(checked):
             "days_better": (per_day["predicted"] < per_day[best]).mean(),
         })
     return pd.DataFrame(rows).set_index("horizon") if rows else pd.DataFrame()
+
+
+# ---------------------------------------------------------------------------
+# 3. Make a new forecast by itself, once a day (app.py calls this)
+# ---------------------------------------------------------------------------
+# Works like BuildDB.update_if_needed() for the prices: at most one try every
+# 30 minutes, and never an error that stops the app.
+RETRY_MINUTES = 30
+_last_try = None          # when the app last started ml_model.py (None = not yet)
+_problem = None           # (sentence, reason) if the last try failed, shown in the sidebar
+_lock = threading.Lock()  # two people clicking at once must not start it twice
+
+
+def forecast_up_to_date():
+    """True if the stored forecast already covers the two days after the known day."""
+    if not database_ready():
+        return True       # no real prices yet, so there is nothing to forecast from
+    last = pd.Timestamp(published_until()) - pd.Timedelta(hours=1)   # last hour with a real price
+    # ml_model.py starts from the last COMPLETE day (all hours until 23:00)
+    known_day = last.date() if last.hour == 23 else last.date() - timedelta(days=1)
+    until = ml_forecast_until()   # last hour in the table predictions, or None
+    return until is not None and until.date() >= known_day + timedelta(days=2)
+
+
+def forecast_due():
+    """True if the app should run ml_model.py now: new prices are in and it did not just try."""
+    if forecast_up_to_date():
+        return False
+    return _last_try is None or pd.Timestamp.now(tz=TZ) - _last_try >= pd.Timedelta(minutes=RETRY_MINUTES)
+
+
+def update_forecast():
+    """Run ml_model.py: train the model and store the forecast in the table predictions.
+
+    Can take a minute (it trains the model). Call it only when forecast_due() is True.
+    Never raises an error: if something is missing (e.g. LightGBM is not
+    installed, or the weather forecast is not loaded yet), the Plan page simply
+    keeps using last week's prices, and forecast_problem() says why.
+    """
+    global _last_try, _problem
+    with _lock:
+        if not forecast_due():          # someone else did it in the meantime
+            return
+        _last_try = pd.Timestamp.now(tz=TZ)
+        try:
+            # Imported here and not at the top: ml_model needs LightGBM, and the
+            # rest of the app must also work on a computer without it
+            import ml_model
+        except (ImportError, OSError):  # OSError: on a Mac LightGBM also needs `brew install libomp`
+            _problem = ("No price forecast: LightGBM is not installed (`pip install lightgbm`).",
+                        "On a Mac also run `brew install libomp`. Until then the plan uses last week's prices.")
+            return
+        try:
+            ml_model.store(ml_model.forecast())
+            _problem = None
+        except Exception as error:      # deliberately broad: the app must never crash here
+            _problem = (f"No new price forecast yet, so the plan uses last week's prices. "
+                        f"Next try in {RETRY_MINUTES} minutes.", f"ml_model.py says: {error}")
+
+
+def forecast_problem():
+    """Why the newest forecast is missing, as (sentence, reason) for the sidebar, or None."""
+    return None if forecast_up_to_date() else _problem

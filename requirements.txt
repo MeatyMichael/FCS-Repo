@@ -4,6 +4,7 @@ numpy>=1.26
 altair>=5.0
 matplotlib>=3.8
 scipy>=1.11       # linprog for the charging plan (ladeplanung.py)
+lightgbm>=4.0     # the price forecast (ml_model.py); on a Mac also run: brew install libomp
 requests
 holidays
 pytest>=8.0

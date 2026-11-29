@@ -7,6 +7,7 @@ The live check is tested with made-up prices, so every expected number is known.
 """
 
 import sqlite3
+import sys
 
 import pandas as pd
 import pytest
@@ -134,3 +135,71 @@ def test_forecast_history_from_the_database():
     # Only from 8 days before the first forecast hour: 20 Nov is too early
     assert list(actual) == [10.0]
     assert actual.index[0] == pd.Timestamp("2026-12-01 11:00", tz=TZ)
+
+
+# --- The app runs ml_model.py by itself (modell.py, section 3), added on 29 Nov 2026 ----------
+
+class FakeModel:
+    """Stands in for ml_model.py: the real one needs LightGBM, weather data and a minute."""
+
+    def __init__(self, error=None):
+        self.runs, self.error = 0, error
+
+    def forecast(self):
+        self.runs += 1
+        if self.error:
+            raise ValueError(self.error)
+        hours = pd.date_range("2026-12-03 00:00", "2026-12-04 23:00", freq="h", tz=TZ)   # D+2 and D+3
+        return pd.DataFrame({"time_utc": hours.tz_convert("UTC").strftime(daten.TIME_FORMAT),
+                             "predicted_rp_kwh": 10.0})
+
+    def store(self, predictions):
+        connection = sqlite3.connect(daten.DATABASE)
+        connection.executemany("INSERT INTO predictions VALUES ('2026-12-01 12:30', ?, ?)",
+                               zip(predictions["time_utc"], predictions["predicted_rp_kwh"]))
+        connection.commit()
+        connection.close()
+
+
+@pytest.fixture
+def prices_until_tomorrow(monkeypatch):
+    """Real prices until Wed 2 Dec 23:00 (the known day), no forecast yet, no earlier try."""
+    daten.get_fleet()   # creates the app tables, among them predictions
+    connection = sqlite3.connect(daten.DATABASE)
+    connection.execute("CREATE TABLE prices_ch (time_utc TEXT, price_rp_kwh REAL)")
+    hours = pd.date_range("2026-12-01 00:00", "2026-12-02 23:00", freq="h", tz=TZ).tz_convert("UTC")
+    connection.executemany("INSERT INTO prices_ch VALUES (?, 9.0)", [(h,) for h in hours.strftime(daten.TIME_FORMAT)])
+    connection.commit()
+    connection.close()
+    monkeypatch.setattr(modell, "_last_try", None)
+    monkeypatch.setattr(modell, "_problem", None)
+
+
+def test_forecast_runs_once_when_new_prices_are_in(prices_until_tomorrow, monkeypatch):
+    fake = FakeModel()
+    monkeypatch.setitem(sys.modules, "ml_model", fake)
+    assert modell.forecast_due()
+    modell.update_forecast()
+    assert fake.runs == 1
+    assert modell.forecast_up_to_date() and not modell.forecast_due()   # covers 3 and 4 Dec now
+    assert modell.forecast_problem() is None
+
+
+def test_failed_forecast_waits_30_minutes_and_says_why(prices_until_tomorrow, monkeypatch):
+    fake = FakeModel(error="weather forecast not loaded")
+    monkeypatch.setitem(sys.modules, "ml_model", fake)
+    modell.update_forecast()
+    assert "weather forecast not loaded" in modell.forecast_problem()[1]
+    assert not modell.forecast_due()          # tried a moment ago: no new try on the next click
+    modell.update_forecast()
+    assert fake.runs == 1
+
+
+def test_without_lightgbm_the_app_keeps_running(prices_until_tomorrow, monkeypatch):
+    monkeypatch.setitem(sys.modules, "ml_model", None)   # makes `import ml_model` fail
+    modell.update_forecast()
+    assert "pip install lightgbm" in modell.forecast_problem()[0]
+
+
+def test_no_forecast_without_real_prices():
+    assert modell.forecast_up_to_date() and not modell.forecast_due()

@@ -11,6 +11,7 @@ from pathlib import Path
 import streamlit as st
 
 import BuildDB
+import modell
 from daten import data_source, database_ready, get_tariffs, save_setting
 from ui_helpers import chosen_tariff, company, describe_tariff, init_state
 
@@ -50,6 +51,15 @@ if database_ready():
         notice = BuildDB.update_if_needed()
     if notice:
         st.sidebar.info(notice)
+    # Then the price forecast for the two days after that: the app runs ml_model.py by
+    # itself once a day, as soon as the new prices are in (modell.py, section 3)
+    if modell.forecast_due():
+        with st.spinner("Updating the price forecast for the next days (once a day, can take a minute) ..."):
+            modell.update_forecast()
+    problem = modell.forecast_problem()
+    if problem:
+        text, reason = problem
+        st.sidebar.caption(f":material/schedule: {text}", help=reason)   # the reason shows on hover
 
 init_state()
 
@@ -83,6 +93,8 @@ with st.sidebar:
     else:
         st.warning(data_source())   # no prices yet: say so clearly
     st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
+    # Streamlit cannot switch the theme from Python, so we point to its own switch
+    st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")
 
 # Draw the chosen page. Everything above (sidebar, price update) runs first, on every page.
 navigation.run()
