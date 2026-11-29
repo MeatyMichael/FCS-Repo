@@ -1,5 +1,5 @@
 """
-grafiken.py - the Altair charts of the Plan and Depot pages (role D, Charts).
+grafiken.py - the Altair charts of the Plan, Depot and Forecast pages (role D, Charts).
 
 AI notice: Code created with Claude (Anthropic).
 Every function takes DataFrames and returns an Altair chart; the page shows
@@ -128,8 +128,28 @@ def consumption_chart(meter):
     ).properties(height=260)
 
 
+def forecast_errors(results):
+    """Forecast page: average error (MAE) of every model, one bar per model and day.
+
+    results: DataFrame model, horizon ("D+2"/"D+3"), mae, from modell.notebook_results().
+    """
+    bars = alt.Chart(results).encode(
+        y=alt.Y("model:N", title=None, sort=list(results["model"].unique()),
+                axis=alt.Axis(labelLimit=200)),   # room for "Benchmark profile"
+        yOffset=alt.YOffset("horizon:N"),   # the two bars of a model sit next to each other
+        x=alt.X("mae:Q", title="Average error in the charging hours (Rp./kWh)"),
+        color=alt.Color("horizon:N", title="Forecast for", scale=alt.Scale(range=[BLUE, GREY]),
+                        legend=alt.Legend(orient="top")),
+        tooltip=[alt.Tooltip("model:N", title="Model"), alt.Tooltip("horizon:N", title="Forecast for"),
+                 alt.Tooltip("mae:Q", title="MAE (Rp./kWh)", format=".2f")],
+    )
+    # The bars, and the number at the end of each bar
+    labels = bars.mark_text(align="left", dx=4, color=LINE).encode(text=alt.Text("mae:Q", format=".2f"))
+    return (bars.mark_bar(cornerRadiusEnd=3) + labels).properties(height=320)
+
+
 def actual_vs_predicted(test):
-    """Model page: actual and predicted price over the test period."""
+    """Forecast page: the real price and our forecast, hour by hour."""
     test = test.assign(ts=_local(test["ts"]).values)
     long = test.melt(id_vars="ts", value_vars=["actual", "predicted"],
                      var_name="series", value_name="rp_kwh")

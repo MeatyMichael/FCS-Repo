@@ -1,7 +1,7 @@
 # Look of the whole app: calm and familiar, like Apple's own apps
 # (white or black pages, grey panels, one blue accent, a clean sans-serif font).
 # Only Streamlit's built-in theme options, no extra CSS.
-# Reviewed and adapted with Claude (Anthropic) on 19 Nov 2026, new look on 27 Nov 2026,
+# # AI notice: created with Claude (Anthropic). Reviewed and adapted by Cosmo on 19 Nov 2026, new look on 27 Nov 2026,
 # light and dark mode on 27 Nov 2026.
 #
 # Light and dark mode: because both [theme.light] and [theme.dark] exist,

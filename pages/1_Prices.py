@@ -6,7 +6,7 @@ The layout follows these points:
 first the answer the people and companies look for, then the night hour by hour,
 followed by the whole day displayed as a chart.
 
-AI notice: Code reviewed and adapted with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 """
 from datetime import datetime, timedelta
 
@@ -32,7 +32,9 @@ st.markdown("Vans that start charging the moment they get back pay the most expe
 # Tonight = from the hour all vans are back until the first one leaves.
 tonight = get_prices(st.session_state.tariff_id, today + timedelta(hours=arrive),
                      tomorrow + timedelta(hours=leave))
-best = tonight.loc[tonight["rp_kwh"].idxmin()]
+# The cheapest hour, and the first hour when all vans are back: the difference is
+# what waiting saves per kWh
+best = tonight.loc[tonight["rp_kwh"].idxmin()]   # idxmin() = the row with the lowest price
 first = tonight.iloc[0]
 difference = first["rp_kwh"] - best["rp_kwh"]
 
@@ -48,6 +50,7 @@ with st.container(border=True):
 st.subheader("Tonight, hour by hour")
 columns = st.columns(len(tonight))
 levels = price_levels(tonight["rp_kwh"])
+# zip() walks through the columns, the hours and the colours at the same time
 for column, (_, hour), level in zip(columns, tonight.iterrows(), levels):
     column.caption(f"{hour['ts']:%H}")
     # ≈ marks hours whose price is not published yet (forecast)

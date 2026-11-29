@@ -33,10 +33,12 @@ def init_state():
         "sim_start": None,            # when the simulation starts (first van plugged in)
         "pending_toasts": [],         # notifications to show after "+1 hour"
     }
+    # Only set a value if the key is missing, so a click does not reset it
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
     if "tariff_id" not in st.session_state:
+        # The tariff chosen last time (table settings). If it was deleted since, take the first one.
         ids = [int(i) for i in get_tariffs()["tariff_id"]]
         saved = int(get_setting("selected_tariff", ids[0]))
         st.session_state.tariff_id = saved if saved in ids else ids[0]

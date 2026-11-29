@@ -176,7 +176,7 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 | **Plan** | The charging plan of each vehicle from tonight until the end of day 3, from the linear program in `ladeplanung.py`, with four key figures (price now, cost with the plan, cost when charging on arrival, share saved). Setting "Vans leave with", a switch "Our plan / Charging on arrival" for the chart, the charge level of one vehicle over the whole plan, CSV download. "Simulate tonight" saves the plan in `charging_plan` and hands it to the Depot page. | 3, 4, 5 |
 | **Depot** | The simulated depot (the professor's "simulate the connection"): a clock that runs by itself ("Play the night") or hour by hour, one tile per van with pauses between charging sessions, the live power, notifications, and simulated meter data. | 4 |
 | **Savings** | The last 4 weeks, 3 months or 12 months replayed night by night with the real prices and the same linear program: CHF saved, saving per van and year, a heatmap of the average price by weekday and hour, and the saving for a bigger depot. | 1, 2, 3 |
-| **Forecast** | How good the price forecast is (`modell.py`). | 5 |
+| **Forecast** | How good the price forecast is: the notebook test (1.5 years) and a live check of the stored forecasts against the real prices (`modell.py`). | 5 |
 | **Company** | The company profile and the number of chargers, saved in `settings`. | 4 |
 | **About** | The problem, how the app works, the data sources and what we simplify. | 1 |
 
@@ -191,9 +191,9 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 | `depot.py` | The simulated depot: status, charge level, notifications and power of each van at a given time. |
 | `daten.py` | All database access of the app: prices with the tariff (real prices, then the ML forecast from `predictions`), fleet, settings, saved plans, simulated meter data. |
 | `grafiken.py` | The Altair charts of the Plan and Depot pages. |
-| `modell.py` | Placeholder for the Forecast page (prediction quality, task C). |
+| `modell.py` | Prediction quality for the Forecast page (task C): the results of `02_ml_model.ipynb` and the live check of the table `predictions` against the real prices, compared with the rules "copy of D+1" and "last week". |
 | `.streamlit/config.toml` | The look of the app, in light and dark mode. |
-| `tests/` | `pytest` tests for the checks, the depot, the database and every page. |
+| `tests/` | `pytest` tests for the checks, the depot, the database, the charging plan, the forecast check and every page. |
 
 ### How the pages work together
 
@@ -226,4 +226,4 @@ The plan runs until the end of day 3, but only tonight's part is carried out; th
 
 The code in `BuildDB_v2.py`, `ml_model.py`, `01_data_analysis.ipynb` and `02_ml_model.ipynb` was created with the help of Claude (Anthropic) and was reviewed and adapted by the team.
 
-The app code (`app.py`, `pages/`, `ui_helpers.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, the placeholder `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan ("Plan bis zur Abgabe", task A). Every file has a one-line AI notice at the top.
+The app code (`app.py`, `pages/`, `ui_helpers.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan ("Plan bis zur Abgabe", task A). Every file has a one-line AI notice at the top.

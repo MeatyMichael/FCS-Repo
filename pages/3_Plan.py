@@ -83,7 +83,9 @@ for r in results:
     planned.append(r)
     x = r["plan_kwh"]
     # Its next departure. Hours before it are "now", hours after it are later nights.
+    # r["trips"] = [(departure, position of the departure in hours, kWh), ...]; no tour: the end of the plan
     departure, dep_index = (r["trips"][0][0], r["trips"][0][1]) if r["trips"] else (end, len(hours))
+    # x[:dep_index] = the hours before the departure, x[dep_index:] = the hours after it
     kwh_tonight, kwh_later = float(x[:dep_index].sum()), float(x[dep_index:].sum())
     # Charge level when it leaves = battery at the end of the last hour before the departure
     energy = r["curve"][dep_index - 1] if dep_index > 0 else r["battery_percent"] / 100 * r["battery_kwh"]
@@ -105,7 +107,7 @@ for r in results:
     # One bar piece per charging hour for the fleet chart, and one line for the download
     blocks = []
     for hour, kwh in zip(hours, x):
-        if kwh >= 0.05:
+        if kwh >= 0.05:   # less is rounding noise from the solver
             blocks.append((hour, float(kwh)))
             load.append({"ts": hour, "ts_end": hour + timedelta(hours=1), "name": r["name"], "kwh": kwh})
             csv_rows.append({"Vehicle": r["name"], "Hour": f"{hour:%Y-%m-%d %H:%M}", "kWh": kwh,
@@ -129,6 +131,7 @@ plan_total, arrival_total = table["Plan (CHF)"].sum(), table["On arrival (CHF)"]
 # When the first vehicle leaves: "tomorrow morning", or e.g. "on Monday" after a Sunday without tours
 first_leave = min(card["departure"] for card in cards)
 leave_text = "tomorrow morning" if first_leave.date() == start.date() + timedelta(days=1) else f"on {first_leave:%A}"
+# The price of the current hour, for the first tile below
 now = datetime.now(TZ).replace(minute=0, second=0, microsecond=0)
 price_now = get_prices(st.session_state.tariff_id, now, now + timedelta(hours=1))["rp_kwh"].iloc[0]
 
@@ -203,7 +206,7 @@ with st.expander("All numbers"):
 
 with st.expander("One vehicle in detail"):
     chosen = st.selectbox("Vehicle", [r["name"] for r in planned])
-    r = next(r for r in planned if r["name"] == chosen)
+    r = next(r for r in planned if r["name"] == chosen)   # next() = the first result with that name
     percent = [energy / r["battery_kwh"] * 100 for energy in r["curve"]]
     st.altair_chart(grafiken.battery_chart(hours, percent, r["reserve_percent"]), width="stretch")
     st.caption("Charge level over the whole plan: it rises while the vehicle charges and drops when it "

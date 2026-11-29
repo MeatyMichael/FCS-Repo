@@ -38,6 +38,8 @@ pages = {
         st.Page("pages/8_About.py", title="About", icon=":material/info:"),
     ],
 }
+# st.navigation() builds the menu and returns the page the user picked.
+# The page itself is drawn at the very end, by navigation.run().
 navigation = st.navigation(pages)
 
 # Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours
@@ -82,4 +84,5 @@ with st.sidebar:
         st.warning(data_source())   # no prices yet: say so clearly
     st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
 
+# Draw the chosen page. Everything above (sidebar, price update) runs first, on every page.
 navigation.run()
