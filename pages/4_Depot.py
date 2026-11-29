@@ -1,7 +1,7 @@
 """
 Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Code reviewed and adapted with Claude (Anthropic)
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
 """
 
