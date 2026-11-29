@@ -1,7 +1,7 @@
 """
 Page 8 · About - what the app does, how, and with which data (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic). Reviewed and edited by the team. The texts are original, but some sentences are inspired by the README.md of the GitHub repository.
 The texts sum up README.md, so the problem, the data and the method can also
 be shown in the app and in the video (grading criteria 1, 2 and 5).
 """
@@ -60,4 +60,4 @@ st.markdown(
 
 st.subheader("Who made it")
 st.markdown("A group project in Fundamentals and Methods of Computer Science at the "
-            "University of St. Gallen (HSG), fall 2026.")
+            "University of St. Gallen (HSG), the group consists of Pauline Lily Schneider, Michael Brauss, Bianca Burri, Enya Guntli, and Cosmo Leander Flury , fall 2026.")
