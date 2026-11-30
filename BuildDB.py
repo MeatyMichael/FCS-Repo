@@ -27,6 +27,7 @@ The app can also do this automatically (see guide 2 at the very bottom).
 
 Data sources: api.energy-charts.info (Fraunhofer ISE) and open-meteo.com, both CC BY 4.0
 AI notice: Created with Claude (Anthropic), reviewed and adapted by us.
+On 30 Nov 2026 Claude added MAX_WAIT_S in fetch_json(), so the app never waits hours for an API.
 
 Installation:   pip install -r requirements.txt
 Run:            python BuildDB_v2.py
@@ -156,6 +157,7 @@ PRICE_TABLES = {"CH": "prices_ch", "DE-LU": "prices_de"}
 # values instead of reloading everything each time.
 PRICE_BLOCK_DAYS = 90                      # days per price request
 PAUSE_SECONDS = 10                         # pause between requests (Energy-Charts allows only a few per minute)
+MAX_WAIT_S = 120                           # wait at most 2 minutes for an API limit (see fetch_json)
 RELOAD_DAYS = 14                           # always reload the last days in case values were corrected
 
 
@@ -184,6 +186,11 @@ def fetch_json(url: str, params: dict, timeout: int = 60):
         # longer after every failed attempt: 30 s, 60 s, 120 s, ... (exponential backoff)
         retry_after = response.headers.get("Retry-After", "")
         wait = int(retry_after) if retry_after.isdigit() else 30 * 2 ** attempt
+        if wait > MAX_WAIT_S:
+            # e.g. Open-Meteo's daily limit says "wait 9 hours": the app would freeze that long,
+            # so give up now (the error below). The app keeps the old data and tries again later.
+            print(f"    API limit reached, it asks to wait {wait} s: giving up for now.")
+            break
         print(f"    API limit reached, waiting {wait} s ...")
         time.sleep(wait)
     response.raise_for_status()

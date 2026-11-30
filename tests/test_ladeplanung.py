@@ -12,7 +12,7 @@ import pytest
 
 from daten import TZ
 from ladeplanung import (battery_curve, charge_on_arrival, plan_fleet, plan_vehicle, sessions,
-                         vehicle_hours)
+                         vehicle_hours, winter_factor, winter_factors)
 
 
 def test_charges_in_the_cheapest_hours():
@@ -150,3 +150,43 @@ def test_sessions_group_hours_in_a_row():
     hours = [SATURDAY + timedelta(hours=h) for h in range(5)]
     found = sessions(hours, [0, 3, 3, 0, 2], [False, False, False, True, True])
     assert [(s.hour, e.hour, kwh, fc) for s, e, kwh, fc in found] == [(19, 21, 6, False), (22, 23, 2, True)]
+
+
+# ---------------------------------------------------------------------------
+# Winter mode
+# ---------------------------------------------------------------------------
+def test_winter_factor():
+    assert winter_factor(20) == 1.0                       # warm: no extra
+    assert winter_factor(15) == 1.0
+    assert winter_factor(5) == pytest.approx(1.15)        # 10 degrees x 1.5 %
+    assert winter_factor(-7) == pytest.approx(1.33)
+    assert winter_factor(-40) == 1.5                      # never more than +50 %
+    assert winter_factor(float("nan")) == 1.0             # unknown: normal
+
+
+def test_winter_factors_use_the_daytime():
+    """Cold nights do not count: the vans are on the road from 07:00 to 19:00."""
+    hours = pd.date_range(datetime(2026, 12, 7, 0, 0, tzinfo=TZ), periods=48, freq="h")
+    temperatures = pd.Series([5.0 if 7 <= h.hour < 19 else -10.0 for h in hours], index=hours)
+    factors = winter_factors(temperatures)
+    assert list(factors) == [datetime(2026, 12, 7).date(), datetime(2026, 12, 8).date()]
+    temperature, factor = factors[datetime(2026, 12, 7).date()]
+    assert temperature == 5.0 and factor == pytest.approx(1.15)
+
+
+def test_a_cold_day_needs_more_for_its_tour():
+    monday = datetime(2026, 12, 7).date()
+    available, trips = vehicle_hours(VAN, plan_hours(), {monday: (5.0, 1.15)})
+    assert trips[0][2] == pytest.approx(14 * 1.15)        # Monday: 70 km x 20 kWh/100 km, +15 %
+    assert trips[1][2] == pytest.approx(12)               # Tuesday: no temperature, normal
+
+
+def test_winter_plan_charges_more():
+    hours = plan_hours()
+    prices = pd.DataFrame({"ts": hours, "rp_kwh": [30 if 17 <= h.hour <= 21 else 12 for h in hours],
+                           "is_forecast": [False] * len(hours)})
+    cold = {day: (0.0, winter_factor(0.0)) for day in {h.date() for h in hours}}   # 0 °C every day
+    [normal] = plan_fleet(pd.DataFrame([VAN]), prices)
+    [winter] = plan_fleet(pd.DataFrame([VAN]), prices, factors=cold)
+    assert winter["error"] is None
+    assert winter["plan_kwh"].sum() > normal["plan_kwh"].sum()

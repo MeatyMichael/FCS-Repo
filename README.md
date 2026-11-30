@@ -171,9 +171,10 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 
 | Page | What it shows | Grading point |
 |---|---|---|
+| **Tonight** | The start page: tonight's plan at a glance (the saving, when the vehicles charge, the cheapest hour, the first departure, kWh tonight, the temperature on the road), a timeline of when each vehicle is plugged in and charges, and one button "Start tonight" that opens the Depot page. | 1, 3, 4 |
 | **Prices** | The cheapest hour tonight, tonight hour by hour in traffic-light colours, and the whole day as a chart (cheapest plugged-in hours in green, plug-in time shaded blue). | 1, 3 |
 | **Fleet** | The vehicles as an editable table (arrival, departure, charge on arrival, reserve, km per weekday) with input checks: a read-only Overview (battery, range, next route, week chart) and two views to edit (vehicles / weekly routes). Sort by clicking a column name; download the fleet as a CSV file or load vans from one (e.g. from Excel). The company can add its own vehicle types (battery, consumption, charging power). Saved to the tables `vehicles`, `schedule` and `vehicle_types`. | 2, 4 |
-| **Plan** | The charging plan of each vehicle from tonight until the end of day 3, from the linear program in `ladeplanung.py`, with four key figures (price now, cost with the plan, cost when charging on arrival, share saved). Setting "Vans leave with", a switch "Our plan / Charging on arrival" for the chart, the charge level of one vehicle over the whole plan, CSV download. "Simulate tonight" saves the plan in `charging_plan` and hands it to the Depot page. | 3, 4, 5 |
+| **Plan** | The charging plan of each vehicle from tonight until the end of day 3, from the linear program in `ladeplanung.py`, with four key figures (price now, cost with the plan, cost when charging on arrival, share saved). Setting "Vans leave with", a switch "Winter mode" (on cold days each tour needs more energy, from the temperature forecast in the table `weather`: +1.5 % per degree below 15 °C, at most +50 %), a switch "Our plan / Charging on arrival" for the chart, the charge level of one vehicle over the whole plan, CSV download. "Simulate tonight" saves the plan in `charging_plan` and opens the Depot page with it. | 3, 4, 5 |
 | **Depot** | The simulated depot (the professor's "simulate the connection"): a clock that runs by itself ("Play the night") or hour by hour, one tile per van with pauses between charging sessions, the live power, notifications, and simulated meter data. | 4 |
 | **Savings** | The last 4 weeks, 3 months or 12 months replayed night by night with the real prices and the same linear program: CHF saved, saving per van and year, a heatmap of the average price by weekday and hour, and the saving for a bigger depot. | 1, 2, 3 |
 | **Forecast** | How good the price forecast is: the notebook test (1.5 years) and a live check of the stored forecasts against the real prices (`modell.py`). | 5 |
@@ -184,8 +185,8 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 
 | File | Content |
 |---|---|
-| `app.py` | Page setup, logo, menu, sidebar (company, tariff, data source). Calls `BuildDB.update_if_needed()` so the prices stay up to date. |
-| `ui_helpers.py` | Helpers shared by the pages: session state, tariff text, price colours, depot hours, charging on arrival. |
+| `app.py` | Page setup, logo, menu, sidebar (company, tariff, data source). Calls `BuildDB.update_if_needed()` so the prices stay up to date. Without any prices (e.g. on Streamlit Cloud) the sidebar offers a button "Download real prices". |
+| `ui_helpers.py` | Helpers shared by the pages: session state, tariff text, price colours, depot hours, charging on arrival, and `fleet_plan()` / `start_night()`, so the Tonight, Plan and Depot pages show the same plan. |
 | `checks.py` | Input checks for the fleet table. |
 | `ladeplanung.py` | The charging plan (task A): one linear program per vehicle (`scipy.optimize.linprog`) until the end of day 3, the comparison "charging on arrival", and the depot hours and tours of each vehicle. |
 | `depot.py` | The simulated depot: status, charge level, notifications and power of each van at a given time. |
@@ -199,7 +200,7 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 
 1. The tariff (sidebar), the fleet (Fleet page), "Vans leave with" (Plan page) and the company profile are kept in `st.session_state` while the app is open, and in `electricity_prices.db` for the next time.
 2. The Plan page asks `daten.get_prices()` for every hour from tonight until the end of day 3: real exchange prices for day 0 and day 1, the newest forecast of `ml_model.py` (table `predictions`) for day 2 and day 3. Without a forecast, the same hour one week earlier stands in, and the page says so. `ladeplanung.plan_fleet()` then plans every vehicle. The page never computes a plan itself.
-3. "Simulate tonight" hands tonight's part of the plans to the Depot page, which only asks `depot.py` what each van is doing at the simulated time.
+3. "Start tonight" (Tonight page) or "Simulate tonight" (Plan page) hands tonight's part of the plans to the Depot page (`ui_helpers.start_night()`), which only asks `depot.py` what each van is doing at the simulated time.
 4. The Savings page uses the same linear program on the real prices of the past, so it shows what the plan would have saved.
 
 ### The charging plan (linear program)

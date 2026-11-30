@@ -6,13 +6,19 @@ Run them with:  pytest tests/test_pages_smoke.py
 (conftest.py runs them in an empty folder, so the sample fleet and made-up prices are used.)
 """
 
+import sqlite3
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import BuildDB
+import daten
+import ui_helpers
+
 APP = str(Path(__file__).parent.parent / "app.py")
-PAGES = ["pages/1_Prices.py", "pages/2_Fleet.py", "pages/3_Plan.py", "pages/4_Depot.py",
+PAGES = ["pages/0_Tonight.py", "pages/1_Prices.py", "pages/2_Fleet.py", "pages/3_Plan.py", "pages/4_Depot.py",
          "pages/5_Savings.py", "pages/6_Forecast.py", "pages/7_Company.py", "pages/8_About.py"]
 
 
@@ -118,3 +124,83 @@ def test_save_fleet():
     button(at, "Save changes").click().run()
     assert not at.exception, at.exception
     assert any("Saved 4 vehicles" in s.value for s in at.success)
+
+
+def test_winter_mode():
+    """With a cold weather forecast the plan charges more; the switch turns it off and is saved."""
+    at = start_app()                                  # makes electricity_prices.db with the sample fleet
+    # 5 °C every hour from yesterday until 5 days from now (as BuildDB.py would store it)
+    now = datetime.now(daten.TZ).replace(minute=0, second=0, microsecond=0)
+    hours = [now + timedelta(hours=h) for h in range(-24, 24 * 5)]
+    connection = sqlite3.connect(daten.DATABASE)
+    connection.execute("CREATE TABLE weather (time_utc TEXT, temperature REAL)")
+    connection.executemany("INSERT INTO weather VALUES (?, ?)",
+                           [(h.astimezone(daten.ZoneInfo("UTC")).strftime(daten.TIME_FORMAT), 5.0) for h in hours])
+    connection.commit()
+    connection.close()
+
+    at.switch_page("pages/3_Plan.py").run()
+    assert not at.exception, at.exception
+    assert any("Winter mode: on the road" in c.value and "+15%" in c.value for c in at.caption)
+    winter = planned_kwh(at)
+    at.toggle(key="winter_mode").set_value(False).run()
+    assert not at.exception, at.exception
+    assert planned_kwh(at) < winter                   # without winter mode the tours need less
+    assert not any("Winter mode" in c.value for c in at.caption)
+    assert daten.get_setting("winter_mode", "1") == "0"
+
+
+def test_tonight_is_the_start_page():
+    """The app opens on Tonight, with the same saving as the Plan page."""
+    at = start_app()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Tonight"
+    saving = [m.value for m in at.markdown if m.value.startswith("# Saves CHF")]
+    assert saving
+    assert [m.label for m in at.metric][:3] == ["Cheapest hour tonight", "First vehicle leaves", "Charged tonight"]
+    at.switch_page("pages/3_Plan.py").run()
+    assert saving[0] in [m.value for m in at.markdown]
+
+
+def test_start_tonight_opens_the_depot():
+    """"Start tonight" sends the plan to the depot and opens the Depot page."""
+    at = start_app()
+    button(at, "Start tonight").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state.plans
+    assert at.title[0].value == "Depot"
+
+
+def test_simulate_tonight_opens_the_depot():
+    """The button on the Plan page also opens the Depot page right away."""
+    at = start_app()
+    at.switch_page("pages/3_Plan.py").run()
+    button(at, "Simulate tonight").click().run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Depot"
+
+
+def test_depot_starts_the_night_itself():
+    """Without a plan, the Depot page has its own button to start tonight."""
+    at = start_app()
+    at.switch_page("pages/4_Depot.py").run()
+    button(at, "Start tonight's plan").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state.plans
+    assert any(b.label == "Play the night" for b in at.button)
+
+
+def test_download_button_without_prices():
+    """Without prices (tests run in an empty folder) the sidebar offers the download."""
+    at = start_app()
+    assert any(b.label == "Download real prices" for b in at.sidebar.button)
+
+
+def test_download_prices(monkeypatch):
+    """download_prices() says what went wrong, instead of crashing the app."""
+    def no_internet():
+        raise RuntimeError("no internet")
+    monkeypatch.setattr(BuildDB, "build_database", no_internet)   # instead of the real download
+    assert ui_helpers.download_prices() == "no internet"
+    monkeypatch.setattr(BuildDB, "build_database", lambda: None)  # a download that works
+    assert ui_helpers.download_prices() is None

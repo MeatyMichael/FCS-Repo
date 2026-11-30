@@ -3,6 +3,7 @@ Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
+Since 30 Nov 2026 (added with Claude): without a plan, the page can start tonight's plan itself.
 """
 
 from datetime import timedelta
@@ -12,16 +13,28 @@ import streamlit as st
 import grafiken
 from daten import KM_COLUMNS, get_meter, get_vehicle_types
 from depot import changes, events_until, load_kw, soc_at, status_at
-from ui_helpers import complete_rows, init_state, with_types
+from ui_helpers import complete_rows, fleet_plan, init_state, start_night, with_types
 
 init_state()
 
 # The plans come from the "Simulate tonight" button on the Plan page
+# (or "Start tonight" on the Tonight page, or the button below)
 plans = st.session_state.plans
 if not plans:
     st.title("Depot")
-    st.info("Nothing to simulate yet. Open the Plan page and press “Simulate tonight”.")
-    st.page_link("pages/3_Plan.py", label="Go to Plan", icon=":material/battery_charging_full:")
+    plan = fleet_plan()   # the same plan as on the Plan page (None: the fleet table is not complete)
+    with st.container(border=True):
+        if plan is None:
+            st.markdown("**No vehicles to plan yet.**")
+            st.caption("Add your vans on the Fleet page, then the depot can simulate tonight.")
+            st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/local_shipping:")
+        else:
+            st.markdown("**No night is running yet.**")
+            st.caption("Start tonight's plan and watch each van charge, hour by hour.")
+            if st.button("Start tonight's plan", type="primary", icon=":material/play_arrow:"):
+                start_night(plan)
+                st.rerun()
+            st.page_link("pages/3_Plan.py", label="Or change the plan first", icon=":material/battery_charging_full:")
     st.stop()
 
 night_end = max(plan["end"] for plan in plans)   # when the last van is ready
@@ -139,7 +152,7 @@ def live_depot():
     # The whole night as a timeline
     st.subheader("Tonight's plan")
     st.altair_chart(grafiken.timeline_chart(plans, clock), width="stretch")
-    st.caption("Green: when each vehicle charges. Blue line: the simulated time.")
+    st.caption("Grey: plugged in. Green: when each vehicle charges. Blue line: the simulated time.")
 
     # Notifications, newest first, like the notification centre of a phone.
     # events_until() works them out from the plans, so "Reset" empties the list by itself.

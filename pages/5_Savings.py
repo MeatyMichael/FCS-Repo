@@ -6,6 +6,8 @@ It replays the last weeks night by night with the real exchange prices from
 electricity_prices.db and the fleet from the Fleet page: once charging the
 moment each van is plugged in, once with the linear program in ladeplanung.py
 (the same as on the Plan page). The charts are built here with Altair.
+Since 30 Nov 2026 (added with Claude): with winter mode on, cold days need more energy
+(measured temperatures from the table weather).
 """
 
 from datetime import datetime, time, timedelta
@@ -15,8 +17,8 @@ import pandas as pd
 import streamlit as st
 
 import grafiken
-from daten import TZ, database_ready, get_prices, get_vehicle_types
-from ladeplanung import charge_on_arrival, plan_vehicle
+from daten import TZ, database_ready, get_prices, get_temperatures, get_vehicle_types
+from ladeplanung import charge_on_arrival, plan_vehicle, winter_factors
 from ui_helpers import complete_rows, init_state, next_departure, route_kwh, with_types
 
 init_state()
@@ -48,16 +50,19 @@ last_night = datetime.now(TZ).date() - timedelta(days=1)   # the last night that
 # st.cache_data remembers the result for the same inputs, so the replay
 # (a few seconds for a whole year) runs only once per fleet, tariff and period.
 @st.cache_data(show_spinner="Replaying the last nights ...")
-def replay(vans, tariff_id, days, last_night):
+def replay(vans, tariff_id, days, last_night, winter):
     """Cost of every night: charging on arrival against our plan.
 
     Each night every van charges what its next route needs (km x consumption),
-    between its arrival and its departure the next morning.
+    between its arrival and its departure the next morning. winter = True: on cold
+    days the route needs more (winter mode, with the measured temperatures).
     Returns one row per night with the columns night, on_arrival, plan (CHF) and kwh.
     """
     first_night = last_night - timedelta(days=days - 1)
     start = datetime.combine(first_night, time(0, 0), tzinfo=TZ)
     prices = get_prices(tariff_id, start, start + timedelta(days=days + 1))
+    # Winter mode: {date: (temperature, factor)}, empty without weather data
+    factors = winter_factors(get_temperatures(start, start + timedelta(days=days + 1))) if winter else {}
     rows = []
     for d in range(days):
         night = first_night + timedelta(days=d)
@@ -68,7 +73,8 @@ def replay(vans, tariff_id, days, last_night):
         for _, van in vans.iterrows():
             plug_in = datetime.combine(night, van["depot_arrival"], tzinfo=TZ)
             departure = next_departure(van["depot_departure"], plug_in)
-            energy = min(route_kwh(van, departure), van["battery_kwh"])   # the next day's route
+            factor = factors[departure.date()][1] if departure.date() in factors else 1.0
+            energy = min(route_kwh(van, departure) * factor, van["battery_kwh"])   # the next day's route
             if energy <= 0:
                 continue   # no route the next day (e.g. Sunday): nothing to charge
             # Only full hours while the van is plugged in, like on the Plan page
@@ -102,7 +108,7 @@ def average_week(tariff_id, days, last_night):
     return prices.groupby(["weekday", "hour"], as_index=False)["rp_kwh"].mean()
 
 
-nights = replay(vans, st.session_state.tariff_id, days, last_night)
+nights = replay(vans, st.session_state.tariff_id, days, last_night, st.session_state.winter_mode)
 bill = nights["on_arrival"].sum()          # CHF when every van charges on arrival
 smart = nights["plan"].sum()               # CHF with our plan
 saved = bill - smart
@@ -113,7 +119,8 @@ whole_year = days >= 364
 # --- 1. The answer first, like the big number on the Plan page ----------------------
 with st.container(border=True):
     prices_text = "real exchange prices" if real_prices else "made-up prices"
-    st.caption(f"{period}, {len(vans)} vans, {prices_text} + your tariff")
+    winter_text = ", winter mode on (Plan page)" if st.session_state.winter_mode else ""
+    st.caption(f"{period}, {len(vans)} vans, {prices_text} + your tariff{winter_text}")
     st.markdown(f"# Saved CHF {saved:,.0f}")
     if bill > 0:
         year_text = (f"That is about **CHF {per_van_year:,.0f} per van and year**." if whole_year else

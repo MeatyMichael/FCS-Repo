@@ -23,6 +23,7 @@ What the pages use:
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
     published_until(), data_source(), ml_forecast_until(), get_meter(typical_kwh, days)
     get_forecast_history()           -> all stored ML forecasts and the real prices (Forecast page)
+    get_temperatures(start, end)     -> °C per hour from the table weather (winter mode)
 """
 
 import os
@@ -319,6 +320,31 @@ def get_prices(tariff_id, start, end):
     return df[["ts", "eur_mwh", "rp_kwh", "is_forecast"]]
 
 
+def get_temperatures(start, end):
+    """Swiss average temperature (°C) per hour, from the table weather (winter mode).
+
+    BuildDB.load_weather() stores measured values for the past and the weather
+    forecast for today and the next 3 days, averaged over 5 Swiss cities.
+
+    Args:
+        start, end: datetimes in Swiss time (`end` is not included).
+
+    Returns:
+        Series of °C with the hour (Swiss time) as index. Empty if BuildDB.py has
+        not loaded the weather yet: winter mode then changes nothing.
+    """
+    connection = sqlite3.connect(DATABASE)
+    try:
+        rows = pd.read_sql("SELECT time_utc, temperature FROM weather WHERE time_utc >= ? AND time_utc < ?",
+                           connection, params=(start.astimezone(ZoneInfo("UTC")).strftime(TIME_FORMAT),
+                                               end.astimezone(ZoneInfo("UTC")).strftime(TIME_FORMAT)))
+    except (sqlite3.Error, pd.errors.DatabaseError):   # no table weather yet
+        rows = pd.DataFrame(columns=["time_utc", "temperature"])
+    connection.close()
+    hours = pd.to_datetime(rows["time_utc"], utc=True).dt.tz_convert(TZ)
+    return pd.Series(rows["temperature"].astype(float).to_numpy(), index=pd.DatetimeIndex(hours))
+
+
 def ml_forecast_until():
     """The last hour that the ML forecast (table predictions, ml_model.py) covers, or None."""
     connection = _connect()   # also makes sure the table predictions exists
@@ -369,7 +395,7 @@ def data_source():
     """One sentence for the sidebar: where the prices on screen come from."""
     if not database_ready():
         return ("No prices in electricity_prices.db yet, so they are made up. "
-                "Run `python BuildDB.py` once (a few minutes).")
+                "Download them with the button below, or run `python BuildDB.py` (a few minutes).")
     last = _last_known_hour()
     text = f"Real prices until {last:%a %d %b %H:00}."
     if last < datetime.now(TZ) - timedelta(days=1):

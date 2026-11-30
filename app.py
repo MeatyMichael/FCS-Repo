@@ -5,6 +5,7 @@ Start the app with:  python -m streamlit run app.py
 (all files in the same folder as electricity_prices.db, see BuildDB.py)
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+Added with Claude on 30 Nov 2026: the start page "Tonight" and the button that downloads the prices.
 """
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import streamlit as st
 import BuildDB
 import modell
 from daten import data_source, database_ready, get_tariffs, save_setting
-from ui_helpers import chosen_tariff, company, describe_tariff, init_state
+from ui_helpers import chosen_tariff, company, describe_tariff, download_prices, init_state
 
 # Must be the first Streamlit command, and only once (here, not in the pages).
 st.set_page_config(page_title="VOLT", page_icon=":material/ev_station:", layout="wide")
@@ -27,7 +28,8 @@ st.logo(IMAGES / "logo.png", icon_image=IMAGES / "icon.png", size="large")
 # A dictionary makes groups: "" has no heading, "Settings" gets a small heading.
 pages = {
     "": [
-        st.Page("pages/1_Prices.py", title="Prices", icon=":material/show_chart:", default=True),
+        st.Page("pages/0_Tonight.py", title="Tonight", icon=":material/bedtime:", default=True),
+        st.Page("pages/1_Prices.py", title="Prices", icon=":material/show_chart:"),
         st.Page("pages/2_Fleet.py", title="Fleet", icon=":material/local_shipping:"),
         st.Page("pages/3_Plan.py", title="Plan", icon=":material/battery_charging_full:"),
         st.Page("pages/4_Depot.py", title="Depot", icon=":material/ev_station:"),
@@ -92,6 +94,14 @@ with st.sidebar:
         st.caption(data_source())   # "Real prices until Fri 27 Nov 23:00."
     else:
         st.warning(data_source())   # no prices yet: say so clearly
+        # Without prices the app never updates by itself (see above), e.g. on Streamlit Cloud
+        if st.button("Download real prices", key="download_prices", icon=":material/download:", type="primary",
+                     width="stretch"):
+            problem = download_prices()
+            if problem:
+                st.error(f"The download did not work: {problem}")
+            else:
+                st.rerun()           # start again, now with the real prices
     st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
     # Streamlit cannot switch the theme from Python, so we point to its own switch
     st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")

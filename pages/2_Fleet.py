@@ -7,7 +7,8 @@ electricity_prices.db. The input checks are in checks.py.
 Since 29/30 Nov 2026 (added with Claude): a read-only Overview and two views to edit
 (vehicles / weekly routes), sort by clicking a column name, "Add a van" button, and
 download / load the fleet as a CSV file. Since 30 Nov 2026 (added with Claude): the
-vehicle types (battery, consumption, charging power) can be added and changed.
+vehicle types (battery, consumption, charging power) can be added and changed, and with
+winter mode on, Range and the summary use tomorrow's temperature.
 """
 
 from datetime import datetime, time, timedelta
@@ -18,7 +19,7 @@ import streamlit as st
 from checks import check_fleet, check_vehicle_types
 from daten import KM_COLUMNS, TZ, get_fleet, get_vehicle_types, save_fleet, save_vehicle_types
 from ui_helpers import (complete_rows, fleet_from_csv, fleet_overview, fleet_to_csv, init_state, route_kwh,
-                        type_renames, with_types)
+                        type_renames, winter_mode_factors, with_types)
 
 init_state()
 types = get_vehicle_types()
@@ -98,12 +99,17 @@ for column, day in zip(KM_COLUMNS, DAYS):
                                                     help=f"km driven on {day}")
 
 tomorrow = datetime.now(TZ).date() + timedelta(days=1)
+# Winter mode (Plan page): on a cold day the vans use more per km, e.g. factor 1.15 = 15 % more
+midnight = datetime.combine(tomorrow, time(0, 0), tzinfo=TZ)
+factors = winter_mode_factors(midnight, midnight + timedelta(days=1))
+temperature, factor = factors[tomorrow] if factors and tomorrow in factors else (None, 1.0)
+cold_text = f" at {temperature:.0f} °C" if factor > 1 else ""
 
 if VIEWS[view] is None:
     # Overview: st.dataframe only shows the table (it cannot be edited), so it has no edit
     # icons and no column to tick rows, and it can show bars and small charts
     edited = st.session_state.fleet
-    overview = fleet_overview(edited, types, tomorrow)
+    overview = fleet_overview(edited, types, tomorrow, factor)
     # The longest day of any van: every small chart uses the same scale, so weeks can be compared
     longest_day = max([km for week in overview["Week"] for km in week], default=0)
     st.dataframe(
@@ -116,7 +122,8 @@ if VIEWS[view] is None:
             "Battery": st.column_config.ProgressColumn("Battery", min_value=0, max_value=100, format="%d %%",
                                                        width=140, help="How full it is when it comes back"),
             "Range": st.column_config.NumberColumn("Range", format="%d km", width=90,
-                                                   help="How far it can drive before it reaches its reserve"),
+                                                   help="How far it can drive before it reaches its reserve"
+                                                        + (f", on {tomorrow:%A}{cold_text}" if cold_text else "")),
             "Next route": st.column_config.NumberColumn(f"{tomorrow:%a}", format="%d km", width=80,
                                                         help=f"km on {tomorrow:%A}'s route"),
             "Week": st.column_config.BarChartColumn("Week", y_min=0, y_max=max(longest_day, 1), width=110,
@@ -163,8 +170,9 @@ def reload_from_database():
 
 # Summary in one sentence
 vans = complete_rows(with_types(edited, types))
+winter_text = f", +{factor - 1:.0%} for {temperature:.0f} °C" if factor > 1 else ""
 st.markdown(f"**{len(vans)} vans.** {tomorrow:%A}'s routes need "
-            f"**{route_kwh(vans, tomorrow).sum():.0f} kWh** (km × what the vehicle type uses).")
+            f"**{route_kwh(vans, tomorrow).sum() * factor:.0f} kWh** (km × what the vehicle type uses{winter_text}).")
 # Save to the database
 complete = complete_rows(edited)
 b1, b2, _ = st.columns([1, 1, 3])   # two narrow columns for the buttons, the wide third stays empty
