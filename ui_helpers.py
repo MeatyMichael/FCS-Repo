@@ -156,3 +156,86 @@ def next_departure(departure, after):
     if candidate <= after:
         candidate += timedelta(days=1)
     return candidate
+
+
+def fleet_overview(fleet, types, day):
+    """The fleet as a read-only table for the view "Overview" on the Fleet page.
+
+    One row per complete van (added on 30 Nov 2026, created with Claude). Columns:
+    Van, Type, Depot (e.g. "18:00 – 07:00"), Battery (%), Range (km the van can still
+    drive before it reaches its reserve), Next route (km on `day`) and Week (the km of
+    Monday to Sunday as a list, for the small bar chart).
+    """
+    vans = with_types(complete_rows(fleet), types)
+    # kWh above the reserve, e.g. (55 % - 30 %) of 45 kWh = 11.25 kWh
+    usable_kwh = (vans["battery_percent"] - vans["min_reserve_percent"]).clip(lower=0) / 100 * vans["battery_kwh"]
+    return pd.DataFrame({
+        "Van": vans["name"],
+        "Type": vans["type"],
+        "Depot": [f"{a:%H:%M} – {d:%H:%M}" for a, d in zip(vans["depot_arrival"], vans["depot_departure"])],
+        "Battery": vans["battery_percent"],
+        "Range": usable_kwh / vans["consumption_kwh_100km"] * 100,   # kWh / (kWh per km) = km
+        "Next route": vans[KM_COLUMNS[day.weekday()]],
+        "Week": vans[KM_COLUMNS].values.tolist(),
+    })
+
+
+# --- The fleet as a CSV file (Fleet page: download it, or load vans from Excel) ---
+# Added on 29 Nov 2026 (created with Claude). The columns in the file have the same
+# names as in the table on the Fleet page, so the file is easy to fill in by hand.
+CSV_NAMES = {"name": "Van", "type": "Type", "depot_arrival": "Arrives", "depot_departure": "Leaves",
+             "battery_percent": "Charge %", "min_reserve_percent": "Reserve %"}
+CSV_NAMES.update(zip(KM_COLUMNS, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]))
+
+
+def fleet_to_csv(fleet):
+    """The fleet as the text of a CSV file, with the column names of the table."""
+    table = fleet[list(CSV_NAMES)].rename(columns=CSV_NAMES)
+    for column in ["Arrives", "Leaves"]:
+        table[column] = [t.strftime("%H:%M") if not pd.isna(t) else "" for t in table[column]]
+    return table.to_csv(index=False)
+
+
+def _read_time(text):
+    """"18:00" or "18:00:00" -> time(18, 0). Anything else -> None (an empty cell)."""
+    for pattern in ["%H:%M", "%H:%M:%S"]:
+        try:
+            return datetime.strptime(str(text).strip(), pattern).time()
+        except ValueError:
+            pass
+    return None
+
+
+def fleet_from_csv(file):
+    """Read vans from a CSV file, e.g. one made with fleet_to_csv() or saved from Excel.
+
+    Returns (fleet, problem): the vans as the Fleet page needs them and None,
+    or None and one sentence that says what is wrong with the file.
+    Wrong values in single cells (e.g. "abc" as km) become empty cells,
+    so the checks on the Fleet page point them out.
+    """
+    try:
+        # sep=None: pandas finds out if the values are separated by "," or by ";"
+        # (Excel in Switzerland saves CSV files with ";")
+        table = pd.read_csv(file, sep=None, engine="python", dtype=str)
+    except Exception:   # an empty or broken file raises different errors in pandas
+        return None, "This file could not be read. Is it a CSV file?"
+    table.columns = [str(name).strip() for name in table.columns]
+    missing = [name for name in CSV_NAMES.values() if name not in table.columns]
+    if missing:
+        return None, "These columns are missing in the file: " + ", ".join(missing) + "."
+    table = table.dropna(how="all")   # empty lines at the end, as Excel sometimes adds them
+    if table.empty:
+        return None, "The file has no vans in it."
+
+    # Back to the column names of the database
+    fleet = table[list(CSV_NAMES.values())].rename(columns={csv: ours for ours, csv in CSV_NAMES.items()})
+    fleet["name"] = fleet["name"].str.strip()
+    fleet["type"] = fleet["type"].str.strip()
+    for column in ["depot_arrival", "depot_departure"]:
+        fleet[column] = fleet[column].map(_read_time)
+    for column in ["battery_percent", "min_reserve_percent"] + KM_COLUMNS:
+        # "55,5" (decimal comma) also counts; text that is no number becomes empty
+        fleet[column] = pd.to_numeric(fleet[column].str.replace(",", "."), errors="coerce")
+    fleet.insert(0, "vehicle_id", float("nan"))   # new vans: the database numbers them when saving
+    return fleet.reset_index(drop=True), None
