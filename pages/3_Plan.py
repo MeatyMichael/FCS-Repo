@@ -3,7 +3,8 @@ Page 3 · Plan - when each vehicle charges, from tonight until the end of day 3 
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
-and only shows the results.
+and only shows the results. Since 30 Nov 2026 (added with Claude): the switch "Winter mode", and the plan
+comes from ui_helpers.fleet_plan(), the same plan as on the Tonight and Depot pages.
 """
 
 from datetime import datetime, time, timedelta
@@ -13,10 +14,9 @@ import streamlit as st
 
 import grafiken
 from checks import check_fleet
-from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, save_charging_plan, save_setting
-from depot import make_plan
-from ladeplanung import ETA, plan_fleet, sessions
-from ui_helpers import LEAVE_CHOICES, complete_rows, init_state, plug_in_tonight, with_types
+from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, save_setting
+from ladeplanung import ETA, sessions
+from ui_helpers import LEAVE_CHOICES, complete_rows, departure_of, fleet_plan, init_state, start_night, with_types
 
 init_state()
 types = get_vehicle_types()
@@ -29,14 +29,23 @@ def remember_leave_with():
     save_setting("leave_with_percent", st.session_state.leave_with)
 
 
+def remember_winter_mode():
+    """Callback of the switch: keep the choice in electricity_prices.db for next time."""
+    save_setting("winter_mode", "1" if st.session_state.winter_mode else "0")
+
+
 # The rule of the linear program: before every departure, the next tour plus the
 # reserve are in the battery. The slider can ask for more, e.g. as a buffer for detours.
-left, _ = st.columns([2, 3])
+left, right = st.columns([2, 3], vertical_alignment="bottom")
 left.select_slider("Vans leave with", options=LEAVE_CHOICES, key="leave_with",
                    format_func=lambda p: "next tour + reserve" if p == 0 else f"at least {p} %",
                    on_change=remember_leave_with,
                    help="Every vehicle always leaves with enough for its next tour plus its reserve. "
                         "Choose more if the vans should leave fuller, e.g. for detours.")
+# Winter mode: on cold days the tours need more energy (ladeplanung.winter_factor)
+right.toggle("Winter mode", key="winter_mode", on_change=remember_winter_mode,
+             help="In the cold, vehicles use more energy per km (heating, cold battery). Below 15 °C "
+                  "every degree colder adds 1.5 %, at most 50 %, with the temperature forecast for each day.")
 
 # Stop if there is no information to plan
 fleet = st.session_state.fleet.dropna(subset=["name"])
@@ -58,23 +67,18 @@ if len(vehicles) > st.session_state.chargers:
                "The plan assumes every van has its own charger. "
                "You can change the number of chargers on the Company page.")
 
-# The plan: from the first arrival tonight until the end of day 3 (day 0 = today)
-start = plug_in_tonight(min(vehicles["depot_arrival"]))
-end = datetime.combine(start.date() + timedelta(days=4), time(0, 0), tzinfo=TZ)
-# Real prices for day 0 and day 1, the ML forecast for day 2 and day 3 (daten.py puts them together)
-prices = get_prices(st.session_state.tariff_id, start, end)
+# The plan from tonight until the end of day 3: the linear program for every vehicle
+# (ui_helpers.fleet_plan() calls plan_fleet() from ladeplanung.py)
+plan = fleet_plan()
+start, end, prices, factors, results = plan["start"], plan["end"], plan["prices"], plan["factors"], plan["results"]
 hours = list(prices["ts"])
 price_of = dict(zip(prices["ts"], prices["rp_kwh"]))          # hour -> Rp./kWh
 forecast_of = dict(zip(prices["ts"], prices["is_forecast"]))  # hour -> True if forecast
 
-# The linear program for every vehicle (ladeplanung.py)
-results = plan_fleet(vehicles, prices, st.session_state.leave_with)
-
 # Collect what the page shows: cards -> one row per vehicle, rows -> the table
-# "All numbers", load / arrival_load -> the fleet chart, plans -> the Depot page,
-# plan_of_van_id -> the table charging_plan, csv_rows -> the download
-cards, rows, load, arrival_load, plans, csv_rows = [], [], [], [], [], []
-planned, plan_of_van_id = [], {}
+# "All numbers", load / arrival_load -> the fleet chart, csv_rows -> the download
+cards, rows, load, arrival_load, csv_rows = [], [], [], [], []
+planned = []
 night_end = datetime.combine(start.date() + timedelta(days=1), time(12, 0), tzinfo=TZ)  # "tonight" ends
 for r in results:
     if r["error"]:
@@ -83,8 +87,7 @@ for r in results:
     planned.append(r)
     x = r["plan_kwh"]
     # Its next departure. Hours before it are "now", hours after it are later nights.
-    # r["trips"] = [(departure, position of the departure in hours, kWh), ...]; no tour: the end of the plan
-    departure, dep_index = (r["trips"][0][0], r["trips"][0][1]) if r["trips"] else (end, len(hours))
+    departure, dep_index = departure_of(r, plan)
     # x[:dep_index] = the hours before the departure, x[dep_index:] = the hours after it
     kwh_tonight, kwh_later = float(x[:dep_index].sum()), float(x[dep_index:].sum())
     # Charge level when it leaves = battery at the end of the last hour before the departure
@@ -105,10 +108,8 @@ for r in results:
         "Saved (CHF)": round(saved, 2),
     })
     # One bar piece per charging hour for the fleet chart, and one line for the download
-    blocks = []
     for hour, kwh in zip(hours, x):
         if kwh >= 0.05:   # less is rounding noise from the solver
-            blocks.append((hour, float(kwh)))
             load.append({"ts": hour, "ts_end": hour + timedelta(hours=1), "name": r["name"], "kwh": kwh})
             csv_rows.append({"Vehicle": r["name"], "Hour": f"{hour:%Y-%m-%d %H:%M}", "kWh": kwh,
                              "Rp./kWh": price_of[hour], "CHF": round(kwh * price_of[hour] / 100, 2),
@@ -117,11 +118,6 @@ for r in results:
     for hour, kwh in zip(hours, r["arrival_kwh"]):
         if kwh >= 0.05:
             arrival_load.append({"ts": hour, "ts_end": hour + timedelta(hours=1), "name": r["name"], "kwh": kwh})
-    # For the Depot page (tonight only) and the table charging_plan (the whole plan)
-    plans.append(make_plan(r["name"], blocks, r["battery_kwh"], r["battery_percent"], r["power_kw"],
-                           r["plug_in"], departure, eta=ETA))
-    if not pd.isna(r["vehicle_id"]):  # vans not saved yet have no number
-        plan_of_van_id[r["vehicle_id"]] = blocks
 
 if not rows:  # no vehicle could be planned (the errors are shown above)
     st.stop()
@@ -148,6 +144,16 @@ with st.container(border=True):
     m2.metric("Our plan", f"CHF {plan_total:.2f}")
     m3.metric("Charging on arrival", f"CHF {arrival_total:.2f}")
     m4.metric("Saved", f"{(arrival_total - plan_total) / arrival_total:.0%}" if arrival_total > 0 else "–")
+
+# Winter mode in one sentence: the temperature on the road on each day with tours
+tour_days = [day for day in sorted(factors or {}) if start.date() < day < end.date()]
+if tour_days:
+    words = [f"{day:%a} {factors[day][0]:.0f} °C (+{factors[day][1] - 1:.0%})" for day in tour_days]
+    st.caption(":material/ac_unit: Winter mode: on the road it will be about " + ", ".join(words)
+               + ". Each tour needs that much more energy, and the plan charges for it.")
+elif factors is not None:
+    st.caption(":material/ac_unit: Winter mode is on, but the database has no weather forecast yet "
+               "(run `python BuildDB.py`), so the plan uses the normal consumption of each type.")
 
 # Displayment of the Fleet
 for card in cards:
@@ -220,10 +226,7 @@ b2.download_button("Download plan (CSV)", data=pd.DataFrame(csv_rows).to_csv(ind
                    file_name=f"charging-plan-{start:%Y-%m-%d}.csv", mime="text/csv",
                    icon=":material/download:", on_click="ignore", width="stretch")
 if b1.button("Simulate tonight", type="primary", width="stretch"):
-    st.session_state.plans = plans
-    st.session_state.sim_start = start          # the simulation starts when the first van arrives
-    st.session_state.clock = start
-    st.session_state.pending_toasts = []
-    save_charging_plan(plan_of_van_id)          # also kept in electricity_prices.db (table charging_plan)
-    st.success("Plan saved. Watch it run on the Depot page.")
-    st.page_link("pages/4_Depot.py", label="Go to Depot", icon=":material/ev_station:")
+    # Tonight's part goes to the Depot page, the whole plan into the table charging_plan
+    # (ui_helpers.start_night), and the app opens the Depot page right away
+    start_night(plan)
+    st.switch_page("pages/4_Depot.py")

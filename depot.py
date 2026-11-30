@@ -54,6 +54,7 @@ def make_plan(name, blocks, battery_kwh, soc_now,
         "soc_start": round(soc_now),
         "soc_end": round(soc_now + eta * kwh_tonight / battery_kwh * 100),
         "departure": departure,   # shown on the van's tile ("Leaves Mon 07:00")
+        "plug_in": plug_in,       # when it is plugged in (grey bar in grafiken.timeline_chart)
         "power_kw": power_kw,     # for the live power on the Depot page
         "kwh_later": round(kwh_later, 1),   # > 0: the rest comes in a later night, when it is cheaper
     }

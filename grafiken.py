@@ -92,8 +92,11 @@ def battery_chart(hours, percent, reserve_percent):
     return alt.layer(line, reserve).properties(height=240)
 
 
-def timeline_chart(plans, now):
-    """One bar per charging session of each van, and a line at `now`."""
+def timeline_chart(plans, now=None):
+    """One bar per charging session of each van, and a line at `now` (no line if now is None).
+
+    Since 30 Nov 2026: a light grey bar under them shows when each van is plugged in.
+    """
     rows = []
     for p in plans:
         # Plans from make_plan() have sessions; a van with nothing to charge gets an empty row
@@ -101,9 +104,16 @@ def timeline_chart(plans, now):
             rows.append({"name": p["name"], "start": begin, "end": finish})
     df = pd.DataFrame(rows)
     df["start"], df["end"] = _local(df["start"]).values, _local(df["end"]).values
-    # Show one extra hour after the last charging, so the last bar is not cut off
-    last = max(df["end"].max(), _local([now])[0]) + pd.Timedelta(hours=1)
-    first = min(df["start"].min(), _local([now])[0])   # so the blue line also shows before the first van starts
+    # Plugged in: from plug_in to departure (plans made before 30 Nov 2026 do not have plug_in)
+    plugged = pd.DataFrame([{"name": p["name"], "start": p["plug_in"], "end": p["departure"]}
+                            for p in plans if "plug_in" in p and "departure" in p])
+    times = [df["start"].min(), df["end"].max()] + ([_local([now])[0]] if now is not None else [])
+    if not plugged.empty:
+        plugged["start"], plugged["end"] = _local(plugged["start"]).values, _local(plugged["end"]).values
+        times += [plugged["start"].min(), plugged["end"].max()]
+    # Show one extra hour after the last bar, so it is not cut off
+    last = max(times) + pd.Timedelta(hours=1)
+    first = min(times)   # so the blue line also shows before the first van starts
     domain = [_vega_time(first), _vega_time(last)]
     # A long night (e.g. a weekend) needs the weekday on the axis
     axis_format = "%a %H:%M" if last - first > pd.Timedelta(hours=20) else "%H:%M"
@@ -113,9 +123,16 @@ def timeline_chart(plans, now):
         y=alt.Y("name:N", title=None),
         tooltip=["name", alt.Tooltip("start:T", format="%a %H:%M"), alt.Tooltip("end:T", format="%a %H:%M")],
     )
-    rule = alt.Chart(pd.DataFrame({"now": _local([now])})).mark_rule(
-        color=BLUE, strokeWidth=2).encode(x="now:T")
-    return alt.layer(bars, rule).properties(height=40 + 34 * len(plans))
+    layers = [bars]
+    if not plugged.empty:
+        layers.insert(0, alt.Chart(plugged).mark_bar(color=GREY, opacity=0.3, cornerRadius=9, height=18).encode(
+            x="start:T", x2="end:T", y="name:N",
+            tooltip=[alt.Tooltip("name:N", title="Plugged in"), alt.Tooltip("start:T", format="%a %H:%M"),
+                     alt.Tooltip("end:T", title="leaves", format="%a %H:%M")]))
+    if now is not None:
+        layers.append(alt.Chart(pd.DataFrame({"now": _local([now])})).mark_rule(
+            color=BLUE, strokeWidth=2).encode(x="now:T"))
+    return alt.layer(*layers).properties(height=40 + 34 * len(plans))
 
 
 def consumption_chart(meter):

@@ -96,6 +96,9 @@ def test_overview_numbers():
     assert van["Range"] == pytest.approx(56.25)        # (55 - 30) % of 45 kWh = 11.25 kWh / 0.2 kWh per km
     assert van["Next route"] == 60                    # Tuesday's km
     assert list(van["Week"]) == [70, 60, 60, 60, 65, 35, 0]
+    # Winter mode: 25 % more per km -> 25 % less range
+    cold = fleet_overview(get_fleet(), get_vehicle_types(), date(2026, 12, 1), factor=1.25)
+    assert cold.iloc[0]["Range"] == pytest.approx(45)
 
 
 def test_type_renames():

@@ -20,7 +20,8 @@ day 1 have real exchange prices, day 2 and day 3 the forecast of ml_model.py
 tomorrow after 13:00 the app plans again with the new prices.
 
 What the pages use:
-    plan_fleet(vehicles, prices, leave_with_percent) -> one result per vehicle
+    plan_fleet(vehicles, prices, leave_with_percent, factors) -> one result per vehicle
+    winter_factors(temperatures) -> how much more the vehicles use on each day (winter mode)
     plan_vehicle(...)       the linear program for one vehicle
     charge_on_arrival(...)  the comparison: charge from arrival until the next tour fits
 """
@@ -28,11 +29,24 @@ What the pages use:
 from datetime import datetime, timedelta
 
 import numpy as np
+import pandas as pd
 from scipy.optimize import linprog
 
 from daten import KM_COLUMNS, TZ
 
 ETA = 0.9   # 90 % of the energy from the grid ends up in the battery (charging losses, ML_CONCEPT.md)
+
+# Winter mode (added 30 Nov 2026 with Claude): in the cold a vehicle uses more energy per km,
+# for the heating and because a cold battery works less well. Our rule: below 15 °C every
+# degree colder adds 1.5 % (at most 50 %). 15 °C is the same base as the "heating degrees"
+# of the ML model. Source for the size: AAA (2019, newsroom.aaa.com) measured that at -7 °C
+# electric cars lost 12 % of their range without heating and 41 % with the heater on,
+# compared with 24 °C. That is about 14 % and 70 % more energy per km. Our rule gives +33 %
+# at -7 °C, in between: delivery vans heat the cabin, but not at full power all day.
+WARM_FROM = 15.0           # °C: no extra above this temperature
+EXTRA_PER_DEGREE = 0.015   # +1.5 % per °C below WARM_FROM
+MAX_EXTRA = 0.5            # never more than +50 %
+DAYTIME = range(7, 19)     # 07:00-18:59: the hours the vehicles are on the road
 
 
 # ---------------------------------------------------------------------------
@@ -124,16 +138,45 @@ def battery_curve(x, trips, e_start, eta=ETA):
     return curve
 
 
+def winter_factor(temperature):
+    """How much more energy a vehicle uses per km at this temperature (°C).
+
+    1.0 = normal. Example: 5 °C -> 1 + (15 - 5) x 0.015 = 1.15, so 15 % more.
+    An unknown temperature (NaN) counts as normal.
+    """
+    if pd.isna(temperature):
+        return 1.0
+    extra = (WARM_FROM - temperature) * EXTRA_PER_DEGREE
+    return 1 + min(max(extra, 0.0), MAX_EXTRA)   # between +0 % and +50 %
+
+
+def winter_factors(temperatures):
+    """The winter factor of every day: {date: (average temperature on the road, factor)}.
+
+    temperatures: Series of °C per hour with the hour (Swiss time) as index, from
+        daten.get_temperatures(). Only the daytime hours count (DAYTIME).
+    A day without temperatures is missing, and vehicle_hours() then uses factor 1.
+    """
+    daytime = temperatures[temperatures.index.hour.isin(DAYTIME)]
+    factors = {}
+    for day, values in daytime.groupby(daytime.index.date):
+        average = float(values.mean())
+        factors[day] = (average, winter_factor(average))
+    return factors
+
+
 # ---------------------------------------------------------------------------
 # 2. When is a vehicle in the depot, and when does it leave?
 # ---------------------------------------------------------------------------
-def vehicle_hours(van, hours):
+def vehicle_hours(van, hours, factors=None):
     """Depot hours and tours of one vehicle during the plan.
 
     Args:
         van: one row of the fleet with depot_arrival and depot_departure (times),
             km_mon ... km_sun and consumption_kwh_100km
         hours: the start of every hour of the plan (Swiss time), one hour apart
+        factors: winter mode, {date: (temperature, factor)} from winter_factors().
+            A tour on a cold day uses factor times more kWh. None = winter mode off.
 
     Returns:
         available: 1 for every hour the vehicle spends completely in the depot, else 0
@@ -154,7 +197,8 @@ def vehicle_hours(van, hours):
             leave = datetime.combine(day, van["depot_departure"], tzinfo=TZ)
             back = datetime.combine(day, van["depot_arrival"], tzinfo=TZ)
             away.append((leave, back))
-            tours.append((leave, km * van["consumption_kwh_100km"] / 100))
+            factor = factors[day][1] if factors and day in factors else 1.0
+            tours.append((leave, km * van["consumption_kwh_100km"] / 100 * factor))
         day += timedelta(days=1)
 
     # An hour counts only if the vehicle is in the depot for all of it:
@@ -194,7 +238,7 @@ def sessions(hours, x, is_forecast):
     return found
 
 
-def plan_fleet(vehicles, prices, leave_with_percent=0):
+def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None):
     """Plan every vehicle on its own (each one has its own charger, ML_CONCEPT.md step 6).
 
     Args:
@@ -202,6 +246,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0):
             charging_power_kw), battery_percent and min_reserve_percent
         prices: DataFrame from daten.get_prices(): ts, rp_kwh, is_forecast, one row per hour
         leave_with_percent: every vehicle leaves with at least this charge (0 = tour + reserve)
+        factors: winter mode, {date: (temperature, factor)} from winter_factors(), or None
 
     Returns:
         A list with one dictionary per vehicle: name, the plan and the comparison
@@ -216,7 +261,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0):
         e_start = van["battery_percent"] / 100 * battery
         e_reserve = van["min_reserve_percent"] / 100 * battery
         e_leave = leave_with_percent / 100 * battery
-        available, trips = vehicle_hours(van, hours)
+        available, trips = vehicle_hours(van, hours, factors)
         lp_trips = [(index, kwh) for _, index, kwh in trips]   # the linear program only needs these two
         rules = (available, lp_trips, e_start, battery, e_reserve, van["charging_power_kw"])
 

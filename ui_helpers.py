@@ -5,15 +5,21 @@ This file helps define code used by all pages of the app (mainly for UI (user in
 It continues to be improved and adapted depending on the needs of the team.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
-Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions and type_renames.
+Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions, type_renames, winter_mode_factors,
+fleet_plan, departure_of, night_plans, start_night and download_prices.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import pandas as pd
 import streamlit as st
 
-from daten import KM_COLUMNS, TZ, get_fleet, get_setting, get_tariffs
+import BuildDB
+from checks import check_fleet
+from daten import (KM_COLUMNS, TZ, get_fleet, get_prices, get_setting, get_tariffs, get_temperatures,
+                   get_vehicle_types, save_charging_plan)
+from depot import make_plan
+from ladeplanung import ETA, plan_fleet, winter_factors
 
 # The choices of "Vans leave with" on the Plan page: 0 = just the next tour plus the
 # reserve (the rule of the linear program), or at least 50 %, 60 %, ..., 100 %
@@ -51,6 +57,112 @@ def init_state():
         # Saved in the table settings; rounded to the nearest choice of the slider (e.g. 83 -> 80)
         saved = float(get_setting("leave_with_percent", 0))
         st.session_state.leave_with = min(LEAVE_CHOICES, key=lambda choice: abs(choice - saved))
+    if "winter_mode" not in st.session_state:
+        # Winter mode (Plan page) is on unless the user turned it off ("0" in the table settings)
+        st.session_state.winter_mode = get_setting("winter_mode", "1") == "1"
+
+
+def winter_mode_factors(start, end):
+    """Winter mode: {date: (temperature on the road, factor)} from start to end, or None if it is off.
+
+    The factors come from the temperatures in electricity_prices.db (ladeplanung.winter_factors()).
+    Without weather data (BuildDB.py not run yet) the dictionary is empty and nothing changes.
+    """
+    if not st.session_state.winter_mode:
+        return None
+    return winter_factors(get_temperatures(start, end))
+
+
+# --- The plan of the whole fleet, shared by the Tonight, Plan and Depot pages ---
+# Added on 30 Nov 2026 (created with Claude). All three pages call fleet_plan(),
+# so they always show the same plan with the same settings.
+def fleet_plan():
+    """The charging plan of every vehicle, from tonight until the end of day 3 (day 0 = today).
+
+    It uses the settings of the app: the fleet, the tariff, "Vans leave with" and winter mode.
+    Returns a dictionary with start, end, vehicles, prices, factors (winter mode) and
+    results (one per vehicle, from ladeplanung.plan_fleet()), or None if the fleet
+    table is empty or has mistakes (the Fleet page says which).
+    """
+    types = get_vehicle_types()
+    fleet = st.session_state.fleet.dropna(subset=["name"])
+    if fleet.empty or check_fleet(fleet, types):
+        return None
+    vehicles = complete_rows(with_types(fleet, types))
+    # The plan: from the first arrival tonight until the end of day 3
+    start = plug_in_tonight(min(vehicles["depot_arrival"]))
+    end = datetime.combine(start.date() + timedelta(days=4), time(0, 0), tzinfo=TZ)
+    # Real prices for day 0 and day 1, the ML forecast for day 2 and day 3 (daten.py puts them together)
+    prices = get_prices(st.session_state.tariff_id, start, end)
+    # Winter mode: how much more the vehicles use on each day (None = switched off)
+    factors = winter_mode_factors(start, end)
+    # The linear program for every vehicle (ladeplanung.py)
+    results = plan_fleet(vehicles, prices, st.session_state.leave_with, factors)
+    return {"start": start, "end": end, "vehicles": vehicles, "prices": prices,
+            "factors": factors, "results": results}
+
+
+def departure_of(result, plan):
+    """When a vehicle leaves next, and the position of that hour in the plan.
+
+    result["trips"] = [(departure, position in hours, kWh), ...]. A vehicle
+    without a tour in the plan "leaves" at the end of the plan.
+    """
+    if result["trips"]:
+        return result["trips"][0][0], result["trips"][0][1]
+    return plan["end"], len(plan["prices"])
+
+
+def night_plans(plan):
+    """Tonight's part of the plan for the Depot page, and the whole plan for the table charging_plan.
+
+    Returns (plans, blocks_of_van_id): plans = one dictionary per vehicle from
+    depot.make_plan(); blocks_of_van_id = vehicle_id -> [(hour, kWh), ...].
+    """
+    hours = list(plan["prices"]["ts"])
+    plans, blocks_of_van_id = [], {}
+    for r in plan["results"]:
+        if r["error"]:                       # this vehicle could not be planned
+            continue
+        departure, _ = departure_of(r, plan)
+        # Every hour with at least 0.05 kWh (less is rounding noise from the solver)
+        blocks = [(hour, float(kwh)) for hour, kwh in zip(hours, r["plan_kwh"]) if kwh >= 0.05]
+        plans.append(make_plan(r["name"], blocks, r["battery_kwh"], r["battery_percent"], r["power_kw"],
+                               r["plug_in"], departure, eta=ETA))
+        if not pd.isna(r["vehicle_id"]):      # vans not saved yet have no number
+            blocks_of_van_id[r["vehicle_id"]] = blocks
+    return plans, blocks_of_van_id
+
+
+def start_night(plan):
+    """Send tonight's plan to the Depot page and keep the whole plan in electricity_prices.db.
+
+    Used by "Start tonight" (Tonight page), "Simulate tonight" (Plan page) and
+    the button on the empty Depot page.
+    """
+    plans, blocks_of_van_id = night_plans(plan)
+    st.session_state.plans = plans
+    st.session_state.sim_start = plan["start"]   # the simulation starts when the first van arrives
+    st.session_state.clock = plan["start"]
+    st.session_state.playing = False
+    # Shown as a pop-up on the Depot page
+    st.session_state.pending_toasts = [f"Tonight's plan is ready: {len(plans)} vehicles. Press “Play the night”."]
+    save_charging_plan(blocks_of_van_id)        # table charging_plan
+
+
+def download_prices():
+    """Build electricity_prices.db with BuildDB.py (a few minutes), for the button in the sidebar.
+
+    Added on 30 Nov 2026 (created with Claude), e.g. for Streamlit Cloud, where the database
+    from GitHub has no prices. Returns None if it worked, otherwise what went wrong.
+    """
+    with st.spinner("Downloading prices and weather since 2024. This takes a few minutes ..."):
+        try:
+            BuildDB.build_database()
+        except Exception as error:   # e.g. no internet: say so instead of crashing
+            return str(error).split(" for url")[0]   # without the long web address
+    st.cache_data.clear()            # forget the made-up prices
+    return None
 
 
 # The company profile (Company page). Stored in the table settings, like the tariff.
@@ -176,13 +288,14 @@ def next_departure(departure, after):
     return candidate
 
 
-def fleet_overview(fleet, types, day):
+def fleet_overview(fleet, types, day, factor=1.0):
     """The fleet as a read-only table for the view "Overview" on the Fleet page.
 
     One row per complete van (added on 30 Nov 2026, created with Claude). Columns:
     Van, Type, Depot (e.g. "18:00 – 07:00"), Battery (%), Range (km the van can still
     drive before it reaches its reserve), Next route (km on `day`) and Week (the km of
     Monday to Sunday as a list, for the small bar chart).
+    factor: winter mode, how much more the vans use per km on `day` (1.0 = normal).
     """
     vans = with_types(complete_rows(fleet), types)
     # kWh above the reserve, e.g. (55 % - 30 %) of 45 kWh = 11.25 kWh
@@ -192,7 +305,7 @@ def fleet_overview(fleet, types, day):
         "Type": vans["type"],
         "Depot": [f"{a:%H:%M} – {d:%H:%M}" for a, d in zip(vans["depot_arrival"], vans["depot_departure"])],
         "Battery": vans["battery_percent"],
-        "Range": usable_kwh / vans["consumption_kwh_100km"] * 100,   # kWh / (kWh per km) = km
+        "Range": usable_kwh / (vans["consumption_kwh_100km"] * factor) * 100,   # kWh / (kWh per km) = km
         "Next route": vans[KM_COLUMNS[day.weekday()]],
         "Week": vans[KM_COLUMNS].values.tolist(),
     })

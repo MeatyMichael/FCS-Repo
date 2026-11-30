@@ -55,6 +55,22 @@ def test_saved_vehicle_types_come_back():
     assert list(daten.get_vehicle_types()["type_id"]) == [1, 2, 3]
 
 
+def test_temperatures_from_the_weather_table():
+    start = datetime(2026, 12, 1, 0, 0, tzinfo=daten.TZ)
+    assert daten.get_temperatures(start, start + timedelta(days=1)).empty   # no table weather yet
+    connection = sqlite3.connect(daten.DATABASE)
+    connection.execute("CREATE TABLE weather (time_utc TEXT, temperature REAL, is_forecast INTEGER)")
+    connection.executemany("INSERT INTO weather VALUES (?, ?, ?)",
+                           [("2026-11-30 22:00", -1.0, 1), ("2026-11-30 23:00", -2.0, 1),
+                            ("2026-12-01 23:00", 3.0, 1)])
+    connection.commit()
+    connection.close()
+    temperatures = daten.get_temperatures(start, start + timedelta(days=1))
+    # 23:00 UTC on 30 Nov is midnight in Switzerland, so it is the first hour of 1 Dec
+    assert list(temperatures) == [-2.0]
+    assert temperatures.index[0] == start
+
+
 def test_high_tariff_surcharge():
     day = datetime.now(daten.TZ).replace(hour=0, minute=0, second=0, microsecond=0)
     market = daten.get_market_prices(day, day + timedelta(days=1))
