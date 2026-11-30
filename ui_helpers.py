@@ -5,6 +5,7 @@ This file helps define code used by all pages of the app (mainly for UI (user in
 It continues to be improved and adapted depending on the needs of the team.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions and type_renames.
 """
 
 from datetime import datetime, timedelta
@@ -133,6 +134,23 @@ def with_types(fleet, types):
     type_data = types.rename(columns={"name": "type"})
     type_data = type_data[["type", "battery_kwh", "consumption_kwh_100km", "charging_power_kw"]]
     return fleet.merge(type_data, on="type", how="left")
+
+
+def type_renames(stored, edited):
+    """{old name: new name} for every vehicle type that got a new name in the table.
+
+    A type is found by its number (type_id), which never changes. The Fleet page
+    uses this to give the vans in the table the new name of their type.
+    """
+    new_name = {}                            # type_id -> name in the edited table
+    for type_id, name in zip(edited["type_id"], edited["name"]):
+        if not pd.isna(type_id):             # new types have no number yet
+            new_name[int(type_id)] = str(name).strip()
+    renames = {}
+    for type_id, old in zip(stored["type_id"], stored["name"]):
+        if int(type_id) in new_name and new_name[int(type_id)] != old:
+            renames[old] = new_name[int(type_id)]
+    return renames
 
 
 def route_kwh(van, day):

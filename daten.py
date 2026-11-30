@@ -17,6 +17,7 @@ What the pages use:
     get_market_prices(start, end)    -> DataFrame ts, market_rp, is_forecast
     get_tariffs()                    -> DataFrame from the table tariffs
     get_vehicle_types()              -> DataFrame from the table vehicle_types
+    save_vehicle_types(types)        -> writes the edited types back (Fleet page)
     get_fleet() / save_fleet(fleet, types) -> the vans with their km per weekday
     get_setting(key, default) / save_setting(key, value)
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
@@ -149,6 +150,33 @@ def save_fleet(fleet, types):
         van_id = cursor.lastrowid  # the number SQLite gave the van (new or kept)
         for day, column in enumerate(KM_COLUMNS):
             cursor.execute("INSERT INTO schedule VALUES (?, ?, ?)", (van_id, day, float(van[column])))
+    connection.commit()
+    connection.close()
+
+
+def save_vehicle_types(types):
+    """Write the edited vehicle types back into the table vehicle_types.
+
+    A type keeps its number (type_id), so its vans keep it too, even after a new name.
+    A new row (no type_id yet) gets a new number. A type that is no longer in the
+    table is deleted. Only call this when check_vehicle_types() found no problems:
+    it makes sure that no van still uses a deleted type.
+    """
+    kept = [int(i) for i in types["type_id"].dropna()]   # the types that are still there
+    connection = _connect()
+    cursor = connection.cursor()
+    for (type_id,) in cursor.execute("SELECT type_id FROM vehicle_types").fetchall():
+        if type_id not in kept:
+            cursor.execute("DELETE FROM vehicle_types WHERE type_id = ?", (type_id,))
+    for _, row in types.iterrows():
+        values = (str(row["name"]).strip(), float(row["battery_kwh"]), float(row["consumption_kwh_100km"]),
+                  float(row["charging_power_kw"]))
+        if pd.isna(row["type_id"]):
+            cursor.execute("""INSERT INTO vehicle_types (name, battery_kwh, consumption_kwh_100km,
+                              charging_power_kw) VALUES (?, ?, ?, ?)""", values)
+        else:
+            cursor.execute("""UPDATE vehicle_types SET name = ?, battery_kwh = ?, consumption_kwh_100km = ?,
+                              charging_power_kw = ? WHERE type_id = ?""", values + (int(row["type_id"]),))
     connection.commit()
     connection.close()
 

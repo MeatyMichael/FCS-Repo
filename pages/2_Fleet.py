@@ -6,7 +6,8 @@ The vans are read from and saved to the tables vehicles and schedule in
 electricity_prices.db. The input checks are in checks.py.
 Since 29/30 Nov 2026 (added with Claude): a read-only Overview and two views to edit
 (vehicles / weekly routes), sort by clicking a column name, "Add a van" button, and
-download / load the fleet as a CSV file.
+download / load the fleet as a CSV file. Since 30 Nov 2026 (added with Claude): the
+vehicle types (battery, consumption, charging power) can be added and changed.
 """
 
 from datetime import datetime, time, timedelta
@@ -14,10 +15,10 @@ from datetime import datetime, time, timedelta
 import pandas as pd
 import streamlit as st
 
-from checks import check_fleet
-from daten import KM_COLUMNS, TZ, get_fleet, get_vehicle_types, save_fleet
+from checks import check_fleet, check_vehicle_types
+from daten import KM_COLUMNS, TZ, get_fleet, get_vehicle_types, save_fleet, save_vehicle_types
 from ui_helpers import (complete_rows, fleet_from_csv, fleet_overview, fleet_to_csv, init_state, route_kwh,
-                        with_types)
+                        type_renames, with_types)
 
 init_state()
 types = get_vehicle_types()
@@ -187,6 +188,59 @@ def use_loaded_vans(vans, file_name):
                                       "Check them, then press Save changes to keep them.")
 
 
+# Permanent changes to the settings
+# The vehicle types: the company's own models with their battery, consumption and charging
+# power. The vans only name their type, so these numbers are entered once per model.
+# expanded: stays open after Save types (the message at the top would otherwise close it)
+with st.expander("Vehicle types: battery, consumption, charging power",
+                 expanded=st.session_state.get("types_open", False)):
+    st.caption("Your vehicle models, from their data sheets. Every van in the table above has one of these "
+               "types. Add a type in the empty last row; to delete one, tick its row and press Delete.")
+    edited_types = st.data_editor(
+        types,                         # as stored in the database (the start of the editor)
+        # A new key after Save or Undo starts the editor again (like the upload box below)
+        key=f"types_editor_{st.session_state.get('types_version', 0)}",
+        num_rows="dynamic",            # rows can be added and deleted (only a few types, no need to sort)
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "type_id": None,           # hidden: the database needs the number, the user does not
+            "name": st.column_config.TextColumn("Type", required=True, width=220),
+            "battery_kwh": st.column_config.NumberColumn(
+                "Battery (kWh)", min_value=0.1, max_value=1000, step=0.1, format="%g", width=120,
+                help="Usable battery size from the data sheet, e.g. 45 kWh."),
+            "consumption_kwh_100km": st.column_config.NumberColumn(
+                "kWh per 100 km", min_value=0.1, max_value=200, step=0.1, format="%g", width=140,
+                help="What the vehicle uses per 100 km. Vans use more in winter, "
+                     "so a higher value plans on the safe side."),
+            "charging_power_kw": st.column_config.NumberColumn(
+                "Charging (kW)", min_value=0.1, max_value=400, step=0.1, format="%g", width=120,
+                help="Charging power one van of this type gets at your depot: the lower of the charger's power "
+                     "and what the van accepts (often 11 kW with AC)."),
+        },
+    )
+    # check_vehicle_types() (checks.py): names, numbers above 0, no deleting a type a van still uses
+    type_errors = check_vehicle_types(edited_types, types, [get_fleet(), st.session_state.fleet])
+    for message in type_errors:
+        st.error(message)
+    c1, c2, _ = st.columns([1, 1, 3])
+    if c1.button("Save types", type="primary", disabled=bool(type_errors), width="stretch"):
+        renames = type_renames(types, edited_types)   # e.g. {"Small electric van": "VW ID. Buzz Cargo"}
+        save_vehicle_types(edited_types)
+        # The vans in the table above get the new names of their types (saved or not)
+        fleet = st.session_state.fleet.copy()
+        fleet["type"] = fleet["type"].replace(renames)
+        st.session_state.fleet = fleet
+        st.session_state.types_version = st.session_state.get("types_version", 0) + 1   # a fresh types editor
+        st.session_state.fleet_message = f"Saved {len(edited_types)} vehicle types."
+        st.session_state.types_open = True
+        start_editor_again()
+        st.rerun()
+    if c2.button("Undo", key="undo_types", width="stretch"):
+        st.session_state.types_version = st.session_state.get("types_version", 0) + 1
+        st.rerun()
+    st.caption("Changes to the types count after **Save types**.")
+
 # Download the table, or load vans from a file (e.g. a list of 40 vans from Excel)
 with st.expander("Download or load the fleet (CSV file, e.g. for Excel)"):
     st.download_button("Download the fleet as CSV", fleet_to_csv(edited), file_name="fleet.csv",
@@ -203,11 +257,3 @@ with st.expander("Download or load the fleet (CSV file, e.g. for Excel)"):
         else:
             st.button(f"Replace the table with the {len(vans)} vans from {upload.name}", type="primary",
                       on_click=use_loaded_vans, args=(vans, upload.name))
-
-# Permanent changes to the settings
-with st.expander("Vehicle types"):
-    st.dataframe(types.drop(columns="type_id"), hide_index=True, width="stretch",
-                 column_config={"name": "Type", "battery_kwh": "Battery (kWh)",
-                                "consumption_kwh_100km": "Uses (kWh per 100 km)",
-                                "charging_power_kw": "Charger (kW)"})
-    st.caption("Typical values for each vehicle type, from BuildDB.py.")

@@ -35,6 +35,26 @@ def test_saved_fleet_comes_back():
     assert again.loc[4, "name"] == "Tricycle 2" and again.loc[4, "vehicle_id"] == 5
 
 
+def test_saved_vehicle_types_come_back():
+    types = daten.get_vehicle_types()
+    types.loc[0, "name"] = "VW ID. Buzz Cargo"     # a new name for type 1
+    types.loc[0, "battery_kwh"] = 77.0
+    new = pd.DataFrame([{"type_id": np.nan, "name": "Cargo bike", "battery_kwh": 2.0,
+                         "consumption_kwh_100km": 3.0, "charging_power_kw": 0.5}])
+    daten.save_vehicle_types(pd.concat([types, new], ignore_index=True))
+
+    again = daten.get_vehicle_types()
+    assert list(again["name"]) == ["VW ID. Buzz Cargo", "Large electric transporter", "Electric tricycle",
+                                   "Cargo bike"]
+    assert again.loc[0, "battery_kwh"] == 77.0 and again.loc[3, "type_id"] == 4
+    # The vans keep their type by its number, so Van 1 now shows the new name
+    assert daten.get_fleet().loc[0, "type"] == "VW ID. Buzz Cargo"
+
+    # Without the cargo bike in the table (no van uses it), it is deleted
+    daten.save_vehicle_types(again.iloc[:3])
+    assert list(daten.get_vehicle_types()["type_id"]) == [1, 2, 3]
+
+
 def test_high_tariff_surcharge():
     day = datetime.now(daten.TZ).replace(hour=0, minute=0, second=0, microsecond=0)
     market = daten.get_market_prices(day, day + timedelta(days=1))
