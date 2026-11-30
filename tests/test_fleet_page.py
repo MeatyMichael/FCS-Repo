@@ -1,5 +1,6 @@
 """
-Tests for the Fleet page: the views, the button "Add a van" and the fleet as a CSV file.
+Tests for the Fleet page: the views, the button "Add a van", the fleet as a CSV file
+and the vehicle types.
 
 AI notice: Code created with Claude (Anthropic).
 Run them with:  pytest tests/test_fleet_page.py
@@ -13,7 +14,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from daten import get_fleet, get_vehicle_types
-from ui_helpers import fleet_from_csv, fleet_overview, fleet_to_csv
+from ui_helpers import fleet_from_csv, fleet_overview, fleet_to_csv, type_renames
 
 APP = str(Path(__file__).parent.parent / "app.py")
 
@@ -95,3 +96,21 @@ def test_overview_numbers():
     assert van["Range"] == pytest.approx(56.25)        # (55 - 30) % of 45 kWh = 11.25 kWh / 0.2 kWh per km
     assert van["Next route"] == 60                    # Tuesday's km
     assert list(van["Week"]) == [70, 60, 60, 60, 65, 35, 0]
+
+
+def test_type_renames():
+    """A type is found by its number: only the names that really changed are listed."""
+    stored = get_vehicle_types()
+    edited = stored.copy()
+    edited.loc[0, "name"] = "VW ID. Buzz Cargo"
+    edited.loc[1, "battery_kwh"] = 90.0            # a new number is not a new name
+    edited.loc[3] = [None, "Cargo bike", 2.0, 3.0, 0.5]   # a new type has no number yet
+    assert type_renames(stored, edited) == {"Small electric van": "VW ID. Buzz Cargo"}
+
+
+def test_save_types():
+    at = fleet_page()
+    [b for b in at.button if b.label == "Save types"][0].click().run()
+    assert not at.exception, at.exception
+    assert any("Saved 3 vehicle types" in s.value for s in at.success)
+    assert len(get_vehicle_types()) == 3

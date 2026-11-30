@@ -1,5 +1,5 @@
 """
-checks.py - input checks for the fleet table (role B, Cosmo).
+checks.py - input checks for the fleet table and the vehicle types (role B, Cosmo).
 
 AI notice: Code created with Claude (Anthropic).
 Test: `pytest tests/test_checks.py`.
@@ -91,4 +91,61 @@ def check_fleet(fleet, types):
             if need > usable:
                 errors.append(f"{name}: {longest:.0f} km need {need:.1f} kWh, "
                               f"but only {usable:.1f} kWh are usable")
+    return errors
+
+
+def check_vehicle_types(edited, stored, fleets):
+    """Check the table of vehicle types and return one error message per problem.
+
+    An empty list means everything is fine, and only then can the types be saved.
+
+    edited: the types as the user changed them, with the columns type_id (empty for
+        a new type), name, battery_kwh, consumption_kwh_100km, charging_power_kw.
+    stored: the types as they are in the database right now.
+    fleets: a list of fleet tables whose vans need their type: the saved fleet and
+        the table that is being edited (it may hold vans that are not saved yet).
+
+    Rules:
+        1. Every type needs a name, and no two types may have the same name.
+        2. Battery, consumption and charging power must be filled in and more than 0.
+        3. A type that a van still uses cannot be deleted.
+        4. At least one type must be left.
+    """
+    if len(edited) == 0:
+        return ["Keep at least one vehicle type."]                 # rule 4
+
+    errors = []
+    names = [str(name).strip() for name in edited["name"] if not pd.isna(name)]
+    numbers = {"battery_kwh": "battery", "consumption_kwh_100km": "consumption",
+               "charging_power_kw": "charging power"}
+
+    row = 0
+    for _, vehicle_type in edited.iterrows():
+        row = row + 1
+        # Rule 1: a name, and no name twice
+        name = vehicle_type["name"]
+        if pd.isna(name) or str(name).strip() == "":
+            errors.append(f"Row {row}: the type needs a name")
+            name = f"Row {row}"
+        elif names.count(str(name).strip()) > 1:
+            errors.append(f"{name}: two types have this name")
+        # Rule 2: the three numbers
+        for column, label in numbers.items():
+            value = vehicle_type[column]
+            if pd.isna(value) or value <= 0:
+                errors.append(f"{name}: the {label} must be more than 0")
+
+    # Rule 3: a deleted type (in the database, but no longer in the table) must not be used
+    kept = [int(i) for i in edited["type_id"].dropna()]
+    for _, vehicle_type in stored.iterrows():
+        if int(vehicle_type["type_id"]) in kept:
+            continue
+        vans = []
+        for fleet in fleets:
+            for van, type_name in zip(fleet["name"], fleet["type"]):
+                if type_name == vehicle_type["name"] and str(van) not in vans:
+                    vans.append(str(van))
+        if vans:
+            errors.append(f"{vehicle_type['name']} is still used by {', '.join(vans)}. "
+                          "Give these vans another type (and press Save changes) before deleting it.")
     return errors
