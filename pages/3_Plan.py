@@ -5,6 +5,7 @@ AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
 and only shows the results. Since 30 Nov 2026 (added with Claude): the switch "Winter mode", and the plan
 comes from ui_helpers.fleet_plan(), the same plan as on the Tonight and Depot pages.
+Since 1 Dec 2026 (added with Claude): the vehicles share the chargers (ui_helpers.charger_note()).
 """
 
 from datetime import datetime, time, timedelta
@@ -16,7 +17,8 @@ import grafiken
 from checks import check_fleet
 from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, save_setting
 from ladeplanung import ETA, sessions
-from ui_helpers import LEAVE_CHOICES, complete_rows, departure_of, fleet_plan, init_state, start_night, with_types
+from ui_helpers import (LEAVE_CHOICES, charger_note, complete_rows, departure_of, fleet_plan, init_state,
+                        start_night, with_types)
 
 init_state()
 types = get_vehicle_types()
@@ -62,10 +64,6 @@ if errors:
 
 # Battery consumption and charger power depend on the values of its dedicated type
 vehicles = complete_rows(with_types(fleet, types))
-if len(vehicles) > st.session_state.chargers:
-    st.warning(f"{len(vehicles)} vans but only {st.session_state.chargers} chargers. "
-               "The plan assumes every van has its own charger. "
-               "You can change the number of chargers on the Company page.")
 
 # The plan from tonight until the end of day 3: the linear program for every vehicle
 # (ui_helpers.fleet_plan() calls plan_fleet() from ladeplanung.py)
@@ -74,6 +72,13 @@ start, end, prices, factors, results = plan["start"], plan["end"], plan["prices"
 hours = list(prices["ts"])
 price_of = dict(zip(prices["ts"], prices["rp_kwh"]))          # hour -> Rp./kWh
 forecast_of = dict(zip(prices["ts"], prices["is_forecast"]))  # hour -> True if forecast
+
+# The chargers: a warning if there are too few, or a note that the vehicles share them
+note = charger_note(plan)
+if note and note[0] == "warning":
+    st.warning(note[1])
+elif note:
+    st.caption(note[1])
 
 # Collect what the page shows: cards -> one row per vehicle, rows -> the table
 # "All numbers", load / arrival_load -> the fleet chart, csv_rows -> the download

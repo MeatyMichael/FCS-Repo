@@ -55,6 +55,31 @@ def test_saved_vehicle_types_come_back():
     assert list(daten.get_vehicle_types()["type_id"]) == [1, 2, 3]
 
 
+def test_saved_tariffs_come_back():
+    """save_tariffs() (Company page): numbers stay, new rows are added, missing rows are deleted."""
+    tariffs = daten.get_tariffs()
+    assert list(tariffs["source"]) == ["-", "PLACEHOLDER", "PLACEHOLDER"]   # the examples of BuildDB.py
+    tariffs.loc[1, "surcharge_rp_kwh"] = 16.4                    # the real surcharge of the utility
+    new = pd.DataFrame([{"tariff_id": np.nan, "name": "Night tariff", "surcharge_rp_kwh": 9.0,
+                         "peak_surcharge_rp_kwh": 21.0, "peak_start": 6.0, "peak_end": 22.0}])
+    daten.save_tariffs(pd.concat([tariffs, new], ignore_index=True))
+
+    again = daten.get_tariffs()
+    assert list(again["tariff_id"]) == [1, 2, 3, 4]
+    assert list(again["source"]) == ["-", "OWN", "PLACEHOLDER", "OWN"]   # changed or new: OWN
+    assert again.loc[1, "surcharge_rp_kwh"] == 16.4
+    assert again.loc[3, "peak_start"] == 6 and again.loc[3, "peak_end"] == 22
+    # The new tariff is used for the prices: 21 Rp. extra from 6:00 until 22:00, else 9 Rp.
+    day = datetime.now(daten.TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    market = daten.get_market_prices(day, day + timedelta(days=1))
+    surcharge = (daten.get_prices(4, day, day + timedelta(days=1))["rp_kwh"] - market["market_rp"]).round(1)
+    assert surcharge[5] == 9 and surcharge[6] == 21 and surcharge[21] == 21 and surcharge[22] == 9
+
+    # Without the first row it is deleted
+    daten.save_tariffs(again.iloc[1:])
+    assert list(daten.get_tariffs()["tariff_id"]) == [2, 3, 4]
+
+
 def test_temperatures_from_the_weather_table():
     start = datetime(2026, 12, 1, 0, 0, tzinfo=daten.TZ)
     assert daten.get_temperatures(start, start + timedelta(days=1)).empty   # no table weather yet

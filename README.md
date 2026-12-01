@@ -178,7 +178,7 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 | **Depot** | The simulated depot (the professor's "simulate the connection"): a clock that runs by itself ("Play the night") or hour by hour, one tile per van with pauses between charging sessions, the live power, notifications, and simulated meter data. | 4 |
 | **Savings** | The last 4 weeks, 3 months or 12 months replayed night by night with the real prices and the same linear program: CHF saved, saving per van and year, a heatmap of the average price by weekday and hour, and the saving for a bigger depot. | 1, 2, 3 |
 | **Forecast** | How good the price forecast is: the notebook test (1.5 years) and a live check of the stored forecasts against the real prices (`modell.py`). | 5 |
-| **Company** | The company profile and the number of chargers, saved in `settings`. | 4 |
+| **Company** | The company profile, the number of chargers (saved in `settings`) and the electricity tariffs of the company as an editable table (surcharge, peak surcharge and peak hours, saved in `tariffs`). The tariff box in the sidebar chooses one of them. | 4 |
 | **About** | The problem, how the app works, the data sources and what we simplify. | 1 |
 
 ### Files
@@ -186,10 +186,10 @@ The app is a Streamlit multipage app: `app.py` sets up the page, the menu and th
 | File | Content |
 |---|---|
 | `app.py` | Page setup, logo, menu, sidebar (company, tariff, data source). Calls `BuildDB.update_if_needed()` so the prices stay up to date. Without any prices (e.g. on Streamlit Cloud) the sidebar offers a button "Download real prices". |
-| `ui_helpers.py` | Helpers shared by the pages: session state, tariff text, price colours, depot hours, charging on arrival, and `fleet_plan()` / `start_night()`, so the Tonight, Plan and Depot pages show the same plan. |
-| `checks.py` | Input checks for the fleet table. |
-| `ladeplanung.py` | The charging plan (task A): one linear program per vehicle (`scipy.optimize.linprog`) until the end of day 3, the comparison "charging on arrival", and the depot hours and tours of each vehicle. |
-| `depot.py` | The simulated depot: status, charge level, notifications and power of each van at a given time. |
+| `ui_helpers.py` | Helpers shared by the pages: session state, tariff text, price colours, depot hours, charging on arrival, `fleet_plan()` / `start_night()`, so the Tonight, Plan and Depot pages show the same plan, and `charger_note()` (the note about the chargers on these pages). |
+| `checks.py` | Input checks for the fleet table, the vehicle types and the tariffs. |
+| `ladeplanung.py` | The charging plan (task A): one linear program per vehicle (`scipy.optimize.linprog`) until the end of day 3, one joint linear program when the vehicles have to share too few chargers, the comparison "charging on arrival", and the depot hours and tours of each vehicle. |
+| `depot.py` | The simulated depot: status, charge level, notifications and power of each van at a given time. With fewer chargers than vans, `share_chargers()` lets the vans take turns within each hour. |
 | `daten.py` | All database access of the app: prices with the tariff (real prices, then the ML forecast from `predictions`), fleet, settings, saved plans, simulated meter data. |
 | `grafiken.py` | The Altair charts of the Plan and Depot pages. |
 | `modell.py` | Prediction quality for the Forecast page (task C): the results of `02_ml_model.ipynb` and the live check of the table `predictions` against the real prices, compared with the rules "copy of D+1" and "last week". |
@@ -213,7 +213,9 @@ For every vehicle and every hour, `plan_vehicle()` decides how many kWh to take 
 - **Only in the depot**, at most with the charger's power. A day with 0 km (Sunday in the sample fleet) counts as a whole day in the depot, so Saturday evening to Monday morning is one long window.
 - 90 % of the grid energy reaches the battery (charging losses, as in `ML_CONCEPT.md`).
 
-The plan runs until the end of day 3, but only tonight's part is carried out; the next day after 13:00 the app plans again with new prices. The comparison "charging on arrival" charges at full power from the moment a vehicle arrives until its next tour fits. Both charge the same energy, so the difference in cost is the saving the page shows. Each vehicle is planned on its own, because there is one charger per vehicle (`ML_CONCEPT.md`, step 6).
+The plan runs until the end of day 3, but only tonight's part is carried out; the next day after 13:00 the app plans again with new prices. The comparison "charging on arrival" charges at full power from the moment a vehicle arrives until its next tour fits. Both charge the same energy, so the difference in cost is the saving the page shows.
+
+**Shared chargers.** First every vehicle is planned on its own (`ML_CONCEPT.md`, step 6). If these plans together would need more chargers at the same time than the company has (Company page), `plan_together()` plans all vehicles in one linear program with one more rule per hour: the sum over the vehicles of kWh ÷ charging power must not be more than the number of chargers. kWh ÷ power is the share of the hour a vehicle is plugged into a charger, so two vans can use one charger one after the other within the same hour. If even that is not possible, the page warns and shows the plans of the single vehicles. The plan only says how many kWh each vehicle gets in an hour; the Depot page then puts the minutes in order (`depot.share_chargers()`), so it never shows more vehicles charging than there are chargers. The comparison "charging on arrival" and the Savings page still assume one charger per vehicle.
 
 ### Tests
 

@@ -87,7 +87,8 @@ with st.sidebar:
         st.page_link("pages/7_Company.py", label="Set up your company", icon=":material/add_business:")
     st.selectbox("Tariff", [int(i) for i in tariff_names], key="tariff_id",
                  format_func=lambda i: tariff_names[i], on_change=remember_tariff,
-                 help="From the table tariffs: what your utility adds to the exchange price.")
+                 help="From the table tariffs: what your utility adds to the exchange price. "
+                      "You can edit the tariffs on the Company page.")
     st.caption(describe_tariff(chosen_tariff()))
     st.divider()
     if database_ready():

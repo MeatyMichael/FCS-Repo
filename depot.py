@@ -5,15 +5,18 @@ This is our answer to the professor's "simulate the connection": no real
 chargers, but a simulated clock and a status per vehicle.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+share_chargers(), waits_for_charger() and the argument "sessions" of make_plan() added with Claude
+on 1 Dec 2026.
 Test: `pytest tests/test_depot.py`.
 Bonus (role D, only if time): classes Van and Depot with a tick() method.
 """
 
+import math
 from datetime import timedelta
 
 
 def make_plan(name, blocks, battery_kwh, soc_now,
-              power_kw, plug_in, departure, eta=1.0):
+              power_kw, plug_in, departure, eta=1.0, sessions=None):
     """Turn the charging hours of one van until its departure into one plan dictionary.
 
     Hours in a row form one session: the van charges steadily from the first
@@ -21,6 +24,8 @@ def make_plan(name, blocks, battery_kwh, soc_now,
     e.g. 4 kWh at 11 kW = 22 minutes). Between two sessions it waits for the
     next cheap hour.
     eta: share of the grid energy that reaches the battery (0.9 in ladeplanung.py).
+    sessions: the sessions from share_chargers() when the vans take turns on the chargers
+        (None: the rule above).
 
     Returns e.g. {"name": "Van 1", "start": 02:00, "end": 04:22,
                   "sessions": [(02:00, 04:22, 26.0)],
@@ -31,16 +36,19 @@ def make_plan(name, blocks, battery_kwh, soc_now,
     kwh_tonight = sum(kwh for _, kwh in tonight)
     kwh_later = sum(kwh for ts, kwh in blocks if ts >= departure)   # planned for a later night
 
-    # Sessions: [first hour, last hour, kWh of the last hour, kWh in total]
-    runs = []
-    for ts, kwh in tonight:
-        if runs and ts - runs[-1][1] == timedelta(hours=1):   # the next hour in a row
-            runs[-1][1], runs[-1][2] = ts, kwh
-            runs[-1][3] += kwh
-        else:                                                   # a new session starts
-            runs.append([ts, ts, kwh, kwh])
-    sessions = [(first, last + timedelta(hours=last_kwh / power_kw), total)
-                for first, last, last_kwh, total in runs]
+    if sessions is not None:   # the vans share the chargers: share_chargers() already made the sessions
+        sessions = [session for session in sessions if session[0] < departure]
+    else:
+        # Sessions: [first hour, last hour, kWh of the last hour, kWh in total]
+        runs = []
+        for ts, kwh in tonight:
+            if runs and ts - runs[-1][1] == timedelta(hours=1):   # the next hour in a row
+                runs[-1][1], runs[-1][2] = ts, kwh
+                runs[-1][3] += kwh
+            else:                                                   # a new session starts
+                runs.append([ts, ts, kwh, kwh])
+        sessions = [(first, last + timedelta(hours=last_kwh / power_kw), total)
+                    for first, last, last_kwh, total in runs]
 
     if sessions:
         start, end = sessions[0][0], sessions[-1][1]
@@ -60,9 +68,99 @@ def make_plan(name, blocks, battery_kwh, soc_now,
     }
 
 
+# --- Taking turns on the chargers (added on 1 Dec 2026, created with Claude) --------------
+
+def share_chargers(blocks_of, power_of, chargers):
+    """The charging sessions of every van when they take turns on too few chargers.
+
+    The plan (ladeplanung.plan_together) only says how many kWh each van gets in each
+    hour, and that together they never need more than `chargers` charger-hours in one
+    hour. This function puts the minutes of every hour in order, so that at no moment
+    more vans charge than there are chargers:
+      - a van that charges the whole hour keeps one charger for the hour;
+      - the others take turns on the free chargers, one after the other. A van that
+        charged in the hour before goes first, a van that charges in the next hour goes
+        last, so their sessions go on without a break.
+
+    blocks_of: van name -> [(hour, kWh), ...]   (from the plan)
+    power_of: van name -> charging power in kW
+    Returns van name -> [(begin, end, kWh), ...], the sessions for make_plan().
+
+    Example (1 charger, 11 kW): Van 1 and Van 2 both get 5.5 kWh at 02:00
+        -> Van 1 charges 02:00-02:30, Van 2 02:30-03:00.
+    """
+    one_hour = timedelta(hours=1)
+    kwh_of = {name: dict(blocks) for name, blocks in blocks_of.items()}   # name -> {hour: kWh}
+    pieces = {name: [] for name in blocks_of}
+    for hour in sorted({hour for blocks in blocks_of.values() for hour, _ in blocks}):
+        # The share of this hour each van needs a charger for (11 kWh at 11 kW = 1 = the whole hour)
+        share = {name: kwh_of[name][hour] / power_of[name] for name in blocks_of if kwh_of[name].get(hour, 0) > 0}
+        whole = [name for name in share if share[name] >= 0.999]
+        for name in whole:
+            pieces[name].append((hour, hour + one_hour, kwh_of[name][hour]))
+        rest = [name for name in share if name not in whole]
+        free = max(chargers - len(whole), 0)
+        total = sum(share[name] for name in rest)
+        if total == 0:
+            continue
+        stretch = min(1.0, free / total)   # rounding in the plan can ask for a few seconds too much
+
+        # The free chargers one after the other on a line: 0 to 1 = the first, 1 to 2 = the second, ...
+        # Vans that go on charging in the next hour stand at the end of the line, the others at the start.
+        later = [name for name in rest if hour + one_hour in kwh_of[name]]
+        first = [name for name in rest if name not in later and hour - one_hour in kwh_of[name]]
+        start = {}
+        position = 0.0
+        for name in first + [n for n in rest if n not in later and n not in first]:
+            start[name] = position
+            position += share[name] * stretch
+        position = float(free)
+        for name in reversed(later):
+            position -= share[name] * stretch
+            start[name] = position
+
+        # Back from the line to minutes: a piece that crosses from one charger to the next is
+        # split. It is never longer than an hour, so its two parts never overlap in time.
+        for name in rest:
+            length = share[name] * stretch
+            if length <= 0:
+                continue
+            begin, end = start[name], start[name] + length
+            charger = min(math.floor(begin), free - 1)
+            parts = [(begin - charger, min(end - charger, 1.0))]
+            if end - charger > 1.0 + 1e-9:
+                parts.append((0.0, end - charger - 1.0))
+            for a, b in parts:
+                pieces[name].append((hour + timedelta(hours=a), hour + timedelta(hours=b),
+                                     kwh_of[name][hour] * (b - a) / length))
+
+    # Pieces that touch become one session
+    sessions = {}
+    for name, parts in pieces.items():
+        sessions[name] = []
+        for begin, end, kwh in sorted(parts):
+            if sessions[name] and begin - sessions[name][-1][1] <= timedelta(seconds=1):
+                old_begin, _, old_kwh = sessions[name][-1]
+                sessions[name][-1] = (old_begin, end, old_kwh + kwh)
+            else:
+                sessions[name].append((begin, end, kwh))
+    return sessions
+
+
 def _sessions(plan):
     """The charging sessions of a plan. Older plans have none: then start to end is one session."""
     return plan.get("sessions") or [(plan["start"], plan["end"], 0)]
+
+
+def waits_for_charger(plan, now):
+    """True if a van that pauses at `now` waits for a free charger, not for a cheaper hour.
+
+    Added on 1 Dec 2026 (with Claude). The price only changes on the full hour, so a session
+    that starts in the middle of an hour starts when another van leaves the charger
+    (share_chargers()).
+    """
+    later = [begin for begin, _, _ in _sessions(plan) if begin > now]
+    return bool(later) and (later[0].minute, later[0].second) != (0, 0)
 
 
 def soc_at(plan, now):
@@ -131,6 +229,7 @@ def changes(plans, old_now, new_now):
     """
     before = status_at(plans, old_now)   # e.g. {"Van 1": "scheduled"}
     after = status_at(plans, new_now)    # e.g. {"Van 1": "charging"}
+    plan_of = {plan["name"]: plan for plan in plans}
     # The text for each new status
     words = {"charging": "started charging", "ready": "is ready", "scheduled": "is scheduled",
              "paused": "pauses until the price drops"}
@@ -139,6 +238,8 @@ def changes(plans, old_now, new_now):
         if after[name] != before.get(name):   # the status changed in this step
             if before.get(name) == "paused" and after[name] == "charging":
                 messages.append(f"{name} charges again")
+            elif after[name] == "paused" and waits_for_charger(plan_of[name], new_now):
+                messages.append(f"{name} waits for a free charger")
             else:
                 messages.append(f"{name} {words[after[name]]}")
     return messages
@@ -162,7 +263,10 @@ def events_until(plans, now):
             for i, (begin, finish, _) in enumerate(sessions):
                 events.append((begin, f"{plan['name']} " + ("started charging" if i == 0 else "charges again")))
                 if i < len(sessions) - 1:
-                    events.append((finish, f"{plan['name']} pauses until the price drops"))
+                    if waits_for_charger(plan, finish):   # another van uses the charger (1 Dec 2026)
+                        events.append((finish, f"{plan['name']} waits for a free charger"))
+                    else:
+                        events.append((finish, f"{plan['name']} pauses until the price drops"))
             events.append((plan["end"], f"{plan['name']} is ready ({plan['soc_end']} %)"))
     # Keep only what already happened. sorted() sorts the pairs by their time.
     return sorted(event for event in events if event[0] <= now)

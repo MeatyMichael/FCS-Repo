@@ -1,5 +1,5 @@
 """
-Tests for check_fleet and check_vehicle_types in checks.py.
+Tests for check_fleet, check_vehicle_types and check_tariffs in checks.py.
 
 AI notice: Code created with Claude (Anthropic).
 Run them with:  pytest tests/test_checks.py
@@ -9,7 +9,7 @@ from datetime import time
 
 import pandas as pd
 
-from checks import check_fleet, check_vehicle_types
+from checks import check_fleet, check_tariffs, check_vehicle_types
 
 
 def vehicle_types():
@@ -156,3 +156,72 @@ def test_van_that_is_not_saved_yet_counts_too():
 def test_keep_at_least_one_type():
     edited = vehicle_types().iloc[0:0]             # all rows deleted
     assert check_vehicle_types(edited, vehicle_types(), []) == ["Keep at least one vehicle type."]
+
+
+# --- check_tariffs (Company page), added on 1 Dec 2026 with Claude ------------------------
+
+def tariffs():
+    """The three example tariffs from BuildDB.py."""
+    return pd.DataFrame({
+        "tariff_id": [1, 2, 3],
+        "name": ["Exchange price only", "Standard", "High tariff"],
+        "surcharge_rp_kwh": [0.0, 15.0, 12.0],
+        "peak_surcharge_rp_kwh": [None, None, 18.0],
+        "peak_start": [None, None, 7.0],
+        "peak_end": [None, None, 20.0],
+    })
+
+
+def test_good_tariffs():
+    assert check_tariffs(tariffs(), 2) == []
+
+
+def test_new_tariff_is_fine():
+    edited = tariffs()
+    edited.loc[3] = [None, "EW Muster business", 14.2, 19.5, 6, 22]   # a new row has no number yet
+    assert check_tariffs(edited, 2) == []
+
+
+def test_tariff_needs_a_name_and_a_surcharge():
+    edited = tariffs()
+    edited.loc[0, "name"] = "  "
+    edited.loc[1, "surcharge_rp_kwh"] = None
+    edited.loc[2, "surcharge_rp_kwh"] = -1
+    errors = check_tariffs(edited, 2)
+    assert errors == ["Row 1: the tariff needs a name",
+                      "Standard: the surcharge must be filled in (0 or more)",
+                      "High tariff: the surcharge must be filled in (0 or more)"]
+
+
+def test_two_tariffs_with_the_same_name():
+    edited = tariffs()
+    edited.loc[2, "name"] = "Standard "            # spaces at the end do not make it different
+    assert len(check_tariffs(edited, 2)) == 2      # one message for each of the two rows
+
+
+def test_peak_needs_all_three_or_none():
+    edited = tariffs()
+    edited.loc[1, "peak_start"] = 7                # "from" without surcharge and "until"
+    errors = check_tariffs(edited, 2)
+    assert len(errors) == 1 and errors[0].startswith("Standard: a peak tariff needs")
+
+
+def test_peak_hours_in_the_right_order():
+    edited = tariffs()
+    edited.loc[2, ["peak_start", "peak_end"]] = [20, 7]   # "from" after "until"
+    assert len(check_tariffs(edited, 2)) == 1
+    edited.loc[2, ["peak_start", "peak_end"]] = [7.5, 20]  # not a whole hour
+    assert len(check_tariffs(edited, 2)) == 1
+    edited.loc[2, ["peak_start", "peak_end"]] = [0, 24]    # the whole day is allowed
+    assert check_tariffs(edited, 2) == []
+
+
+def test_chosen_tariff_cannot_be_deleted():
+    edited = tariffs().drop(index=1)               # "Standard" is chosen in the sidebar
+    errors = check_tariffs(edited, 2)
+    assert errors == ["The tariff chosen in the sidebar cannot be deleted. Choose another one there first."]
+    assert check_tariffs(edited, 3) == []          # another tariff may be deleted
+
+
+def test_keep_at_least_one_tariff():
+    assert check_tariffs(tariffs().iloc[0:0], 2) == ["Keep at least one tariff."]
