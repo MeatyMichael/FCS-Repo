@@ -236,7 +236,7 @@ def update_forecast():
             # rest of the app must also work on a computer without it
             import ml_model
         except (ImportError, OSError):  # OSError: on a Mac LightGBM also needs `brew install libomp`
-            _problem = ("No price forecast: LightGBM is not installed (`pip install lightgbm`).",
+            _problem = ("No price forecast: LightGBM is not installed (`pip install -r requirements.txt`).",
                         "On a Mac also run `brew install libomp`. Until then the plan uses last week's prices.")
             return
         try:

@@ -8,7 +8,8 @@ Since 29/30 Nov 2026 (added with Claude): a read-only Overview and two views to 
 (vehicles / weekly routes), sort by clicking a column name, "Add a van" button, and
 download / load the fleet as a CSV file. Since 30 Nov 2026 (added with Claude): the
 vehicle types (battery, consumption, charging power) can be added and changed, and with
-winter mode on, Range and the summary use tomorrow's temperature.
+winter mode on, Range and the summary use tomorrow's temperature. Since 1 Dec 2026 (added
+with Claude): a third view to edit the day stop (a van comes back during the day).
 """
 
 from datetime import datetime, time, timedelta
@@ -47,6 +48,8 @@ EDIT_VEHICLES = ":material/local_shipping: Vehicles"
 VIEWS = {
     OVERVIEW: None,
     EDIT_VEHICLES: ["name", "type", "depot_arrival", "depot_departure", "battery_percent", "min_reserve_percent"],
+    # Since 1 Dec 2026 (with Claude): the day stop, in the order of the day (leaves, stop, comes back)
+    ":material/schedule: Day stops": ["name", "depot_departure", "stop_from", "stop_until", "depot_arrival"],
     ":material/route: Weekly routes (km)": ["name"] + KM_COLUMNS,
 }
 
@@ -64,7 +67,7 @@ def add_van():
     while f"Van {number}" in set(fleet["name"]):   # find a name that nobody has yet
         number += 1
     new_van = {"vehicle_id": float("nan"), "name": f"Van {number}", "type": types["name"].iloc[0],
-               "depot_arrival": time(18, 0), "depot_departure": time(7, 0),
+               "depot_arrival": time(18, 0), "depot_departure": time(7, 0), "stop_from": None, "stop_until": None,
                "battery_percent": 50, "min_reserve_percent": 30}
     new_van.update({column: 0 for column in KM_COLUMNS})   # no route yet: the user types the km in
     fleet.loc[len(fleet)] = pd.Series(new_van)
@@ -84,6 +87,13 @@ columns = {
     "type": st.column_config.SelectboxColumn("Type", options=list(types["name"]), required=True, width=240),
     "depot_arrival": st.column_config.TimeColumn("Arrives", format="HH:mm", default=time(18, 0), width=110),
     "depot_departure": st.column_config.TimeColumn("Leaves", format="HH:mm", default=time(7, 0), width=110),
+    # The day stop (1 Dec 2026): empty = the van stays out all day
+    "stop_from": st.column_config.TimeColumn(
+        "Back at", format="HH:mm", width=110,
+        help="Optional: the van comes back to the depot during the day, e.g. for lunch, and can charge there."),
+    "stop_until": st.column_config.TimeColumn(
+        "Leaves again", format="HH:mm", width=120,
+        help="When it leaves again after the day stop. Only full hours in between count for charging."),
     # format "%d %%" shows 55 as "55 %" (%% is how a % sign is written in a format)
     "battery_percent": st.column_config.NumberColumn(
         "Charge", min_value=0, max_value=100, step=1, format="%d %%", width=120,
@@ -115,22 +125,25 @@ if VIEWS[view] is None:
     st.dataframe(
         overview, hide_index=True, width="stretch", row_height=40,
         column_config={
-            "Van": st.column_config.TextColumn("Van", width=140),
-            "Type": st.column_config.TextColumn("Type", width=210),
-            "Depot": st.column_config.TextColumn("In the depot", width=130,
-                                                 help="Arrives in the evening – leaves in the morning"),
+            # Narrow enough that all 7 columns fit next to the menu (1 Dec 2026, with Claude)
+            # (1 Dec 2026: "In the depot" wider, for a day stop like "18:00 – 07:00, 12–13")
+            "Van": st.column_config.TextColumn("Van", width=95),
+            "Type": st.column_config.TextColumn("Type", width=180),
+            "Depot": st.column_config.TextColumn("In the depot", width=150,
+                                                 help="Arrives in the evening – leaves in the morning, "
+                                                      "and the day stop if there is one (e.g. 12–13)"),
             "Battery": st.column_config.ProgressColumn("Battery", min_value=0, max_value=100, format="%d %%",
-                                                       width=140, help="How full it is when it comes back"),
-            "Range": st.column_config.NumberColumn("Range", format="%d km", width=90,
+                                                       width=105, help="How full it is when it comes back"),
+            "Range": st.column_config.NumberColumn("Range", format="%d km", width=70,
                                                    help="How far it can drive before it reaches its reserve"
                                                         + (f", on {tomorrow:%A}{cold_text}" if cold_text else "")),
-            "Next route": st.column_config.NumberColumn(f"{tomorrow:%a}", format="%d km", width=80,
+            "Next route": st.column_config.NumberColumn(f"{tomorrow:%a}", format="%d km", width=60,
                                                         help=f"km on {tomorrow:%A}'s route"),
-            "Week": st.column_config.BarChartColumn("Week", y_min=0, y_max=max(longest_day, 1), width=110,
+            "Week": st.column_config.BarChartColumn("Week", y_min=0, y_max=max(longest_day, 1), width=95,
                                                     help="km per day, Monday to Sunday"),
         },
     )
-    tip = "Click a column name to sort. To change something, open Vehicles or Weekly routes above."
+    tip = "Click a column name to sort. To change something, open one of the other views above."
 else:
     edited = st.data_editor(
         st.session_state.fleet_base,

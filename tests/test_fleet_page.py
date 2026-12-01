@@ -117,3 +117,16 @@ def test_save_types():
     assert not at.exception, at.exception
     assert any("Saved 3 vehicle types" in s.value for s in at.success)
     assert len(get_vehicle_types()) == 3
+
+
+def test_csv_with_day_stop_and_without():
+    """The day stop goes into the CSV file and back; an older file without it still loads."""
+    fleet = get_fleet()
+    fleet.loc[0, "stop_from"], fleet.loc[0, "stop_until"] = time(12, 0), time(13, 0)
+    loaded, problem = fleet_from_csv(io.StringIO(fleet_to_csv(fleet)))
+    assert problem is None
+    assert loaded.loc[0, "stop_from"] == time(12, 0) and loaded.loc[1, "stop_until"] is None
+    old_file = "Van,Type,Arrives,Leaves,Charge %,Reserve %,Mon,Tue,Wed,Thu,Fri,Sat,Sun\n" \
+               "Van A,Small electric van,18:00,07:00,50,30,60,60,60,60,60,0,0\n"
+    loaded, problem = fleet_from_csv(io.StringIO(old_file))
+    assert problem is None and loaded.loc[0, "stop_from"] is None

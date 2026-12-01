@@ -8,7 +8,7 @@ AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions, type_renames, winter_mode_factors,
 fleet_plan, departure_of, night_plans, start_night and download_prices.
 Added with Claude on 1 Dec 2026: charger_note (the plan shares the chargers), and night_plans()
-shares out the minutes of every hour with depot.share_chargers().
+shares out the minutes of every hour with depot.share_chargers() (vans only change chargers 07:30-17:00).
 """
 
 from datetime import datetime, time, timedelta
@@ -20,10 +20,10 @@ import streamlit as st
 
 import BuildDB
 from checks import check_fleet
-from daten import (KM_COLUMNS, TZ, get_fleet, get_prices, get_setting, get_tariffs, get_temperatures,
-                   get_vehicle_types, save_charging_plan)
+from daten import (KM_COLUMNS, STOP_COLUMNS, TZ, get_fleet, get_prices, get_setting, get_tariffs,
+                   get_temperatures, get_vehicle_types, save_charging_plan)
 from depot import make_plan, share_chargers
-from ladeplanung import ETA, charger_use, plan_fleet, winter_factors
+from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, swap_hours, winter_factors
 
 # The choices of "Vans leave with" on the Plan page: 0 = just the next tour plus the
 # reserve (the rule of the linear program), or at least 50 %, 60 %, ..., 100 %
@@ -116,14 +116,22 @@ def charger_note(plan):
     chargers = st.session_state.chargers
     have = "1 charger" if chargers == 1 else f"{chargers} chargers"
     use = charger_use(plan["results"])        # chargers in use in every hour
+    swap = f"{clock(SWAP_FROM)} and {clock(SWAP_UNTIL)}"   # "07:30 and 17:00"
     if len(use) and use.max() > chargers + 0.01:
         return "warning", (f"{have} {'is' if chargers == 1 else 'are'} not enough to charge every vehicle in "
-                           f"time: this plan needs up to {math.ceil(use.max() - 0.01)} at the same time. Add "
-                           "chargers on the Company page, or check the km of the vehicles.")
+                           f"time: this plan needs up to {math.ceil(use.max() - 0.01)} at the same time "
+                           f"(vans only change chargers between {swap}). Add chargers on the Company page, "
+                           "or check the km of the vehicles.")
     if len(plan["vehicles"]) > chargers:
         return "caption", (f":material/ev_station: {len(plan['vehicles'])} vehicles share {have}: "
-                           f"the plan never charges more than {chargers} at the same time.")
+                           f"the plan never charges more than {chargers} at the same time, and vans only "
+                           f"change chargers between {swap}. At night every van keeps its charger.")
     return None
+
+
+def clock(hours):
+    """7.5 -> "07:30" (added 1 Dec 2026)."""
+    return f"{int(hours):02d}:{round(hours % 1 * 60):02d}"
 
 
 def departure_of(result, plan):
@@ -154,7 +162,8 @@ def night_plans(plan):
     note = charger_note(plan)                 # "caption": the vehicles share enough chargers
     sessions_of = {}
     if len(planned) > chargers and note and note[0] == "caption":
-        sessions_of = share_chargers(blocks_of, {r["name"]: r["power_kw"] for r in planned}, chargers)
+        swap = {hour for hour, can_swap in zip(hours, swap_hours(hours)) if can_swap}   # 07:30-17:00
+        sessions_of = share_chargers(blocks_of, {r["name"]: r["power_kw"] for r in planned}, chargers, swap)
     plans, blocks_of_van_id = [], {}
     for r in planned:
         departure, _ = departure_of(r, plan)
@@ -264,8 +273,11 @@ def depot_window(fleet):
 
 
 def complete_rows(fleet):
-    """Only the vans where every cell is filled in (new rows often are not yet)."""
-    columns = [c for c in fleet.columns if c != "vehicle_id"]
+    """Only the vans where every cell is filled in (new rows often are not yet).
+
+    The day stop may stay empty (most vans have none), so it does not count (1 Dec 2026).
+    """
+    columns = [c for c in fleet.columns if c != "vehicle_id" and c not in STOP_COLUMNS]
     return fleet.dropna(subset=columns)
 
 
@@ -335,12 +347,26 @@ def fleet_overview(fleet, types, day, factor=1.0):
     return pd.DataFrame({
         "Van": vans["name"],
         "Type": vans["type"],
-        "Depot": [f"{a:%H:%M} – {d:%H:%M}" for a, d in zip(vans["depot_arrival"], vans["depot_departure"])],
+        "Depot": [depot_text(van) for _, van in vans.iterrows()],
         "Battery": vans["battery_percent"],
         "Range": usable_kwh / (vans["consumption_kwh_100km"] * factor) * 100,   # kWh / (kWh per km) = km
         "Next route": vans[KM_COLUMNS[day.weekday()]],
         "Week": vans[KM_COLUMNS].values.tolist(),
     })
+
+
+def depot_text(van):
+    """When a van is in the depot, e.g. "18:00 – 07:00", with a day stop "18:00 – 07:00, 12–13" (1 Dec 2026)."""
+    text = f"{van['depot_arrival']:%H:%M} – {van['depot_departure']:%H:%M}"
+    stop_from, stop_until = van.get("stop_from"), van.get("stop_until")
+    if not pd.isna(stop_from) and not pd.isna(stop_until):
+        text += f", {short_time(stop_from)}–{short_time(stop_until)}"
+    return text
+
+
+def short_time(t):
+    """time(12, 0) -> "12", time(12, 30) -> "12:30"."""
+    return f"{t.hour}" if t.minute == 0 else f"{t:%H:%M}"
 
 
 # --- The fleet as a CSV file (Fleet page: download it, or load vans from Excel) ---
@@ -349,12 +375,20 @@ def fleet_overview(fleet, types, day, factor=1.0):
 CSV_NAMES = {"name": "Van", "type": "Type", "depot_arrival": "Arrives", "depot_departure": "Leaves",
              "battery_percent": "Charge %", "min_reserve_percent": "Reserve %"}
 CSV_NAMES.update(zip(KM_COLUMNS, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]))
+# The day stop (1 Dec 2026): two more columns at the end. A file without them still loads.
+CSV_OPTIONAL = {"stop_from": "Stop from", "stop_until": "Stop until"}
+TIME_COLUMNS = ["Arrives", "Leaves", "Stop from", "Stop until"]
 
 
 def fleet_to_csv(fleet):
     """The fleet as the text of a CSV file, with the column names of the table."""
-    table = fleet[list(CSV_NAMES)].rename(columns=CSV_NAMES)
-    for column in ["Arrives", "Leaves"]:
+    fleet = fleet.copy()
+    for column in CSV_OPTIONAL:
+        if column not in fleet:
+            fleet[column] = None
+    names = {**CSV_NAMES, **CSV_OPTIONAL}
+    table = fleet[list(names)].rename(columns=names)
+    for column in TIME_COLUMNS:
         table[column] = [t.strftime("%H:%M") if not pd.isna(t) else "" for t in table[column]]
     return table.to_csv(index=False)
 
@@ -391,12 +425,16 @@ def fleet_from_csv(file):
     if table.empty:
         return None, "The file has no vans in it."
 
+    for csv_name in CSV_OPTIONAL.values():   # no day stop in the file: empty columns
+        if csv_name not in table.columns:
+            table[csv_name] = None
     # Back to the column names of the database
-    fleet = table[list(CSV_NAMES.values())].rename(columns={csv: ours for ours, csv in CSV_NAMES.items()})
+    names = {**CSV_NAMES, **CSV_OPTIONAL}
+    fleet = table[list(names.values())].rename(columns={csv: ours for ours, csv in names.items()})
     fleet["name"] = fleet["name"].str.strip()
     fleet["type"] = fleet["type"].str.strip()
-    for column in ["depot_arrival", "depot_departure"]:
-        fleet[column] = fleet[column].map(_read_time)
+    for column in ["depot_arrival", "depot_departure"] + list(CSV_OPTIONAL):
+        fleet[column] = fleet[column].map(_read_time).astype(object)
     for column in ["battery_percent", "min_reserve_percent"] + KM_COLUMNS:
         # "55,5" (decimal comma) also counts; text that is no number becomes empty
         fleet[column] = pd.to_numeric(fleet[column].str.replace(",", "."), errors="coerce")

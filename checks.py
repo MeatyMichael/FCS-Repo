@@ -1,7 +1,8 @@
 """
 checks.py - input checks for the fleet table, the vehicle types and the tariffs (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic). check_tariffs() added with Claude on 1 Dec 2026.
+AI notice: Code created with Claude (Anthropic). check_tariffs() and rule 7 of check_fleet() (day stop)
+added with Claude on 1 Dec 2026.
 Test: `pytest tests/test_checks.py`.
 """
 
@@ -32,6 +33,9 @@ def check_fleet(fleet, types):
                longest km x consumption_kwh_100km / 100
                must not be more than  battery_kwh x (100 - reserve) / 100
            Check rule 6 only if rules 2, 3 and 5 are fine for this van.
+           With a day stop only the longer of the two tours of the day counts (1 Dec 2026).
+        7. The day stop (stop_from, stop_until, added 1 Dec 2026) is optional. If it is
+           used, both times are filled in, and leaving < stop_from < stop_until < coming back.
         (Empty cells in pandas are NaN or None: use pd.isna(value) to test.)
 
     Every message must contain the van's name, e.g.
@@ -85,13 +89,44 @@ def check_fleet(fleet, types):
 
         # Rule 6: the longest route must fit into the battery above the reserve
         if ok:
-            longest = km.max()
+            longest = km.max() * longest_part(van)   # with a day stop: the longer tour of the day
             need = longest * type_of.loc[van["type"], "consumption_kwh_100km"] / 100
             usable = type_of.loc[van["type"], "battery_kwh"] * (100 - reserve) / 100
             if need > usable:
                 errors.append(f"{name}: {longest:.0f} km need {need:.1f} kWh, "
                               f"but only {usable:.1f} kWh are usable")
+
+        # Rule 7 (added 1 Dec 2026 with Claude): the day stop, if there is one
+        stop_from, stop_until = van.get("stop_from"), van.get("stop_until")   # None if the column is missing
+        leave, back = van["depot_departure"], van["depot_arrival"]
+        if pd.isna(stop_from) != pd.isna(stop_until):
+            errors.append(f"{name}: the day stop needs both times, or none")
+        elif not pd.isna(stop_from) and not pd.isna(leave) and not pd.isna(back):
+            # times can be compared like numbers: 07:00 < 12:00 < 13:00 < 18:00
+            if not leave < stop_from < stop_until < back:
+                errors.append(f"{name}: the day stop must lie between leaving ({leave:%H:%M}) "
+                              f"and coming back ({back:%H:%M})")
     return errors
+
+
+def _minutes(t):
+    """time(12, 30) -> 750 minutes after midnight."""
+    return t.hour * 60 + t.minute
+
+
+def longest_part(van):
+    """1.0, or with a day stop the share of the day's km on the longer of its two tours (1 Dec 2026).
+
+    The km are split by driving time, as in ladeplanung.vehicle_hours(): out 07:00-12:00 and
+    13:00-18:00 = 5 and 5 hours, so the longer tour has 0.5 of the km.
+    """
+    stop_from, stop_until = van.get("stop_from"), van.get("stop_until")
+    leave, back = van["depot_departure"], van["depot_arrival"]
+    if any(pd.isna(t) for t in [stop_from, stop_until, leave, back]) or not leave < stop_from < stop_until < back:
+        return 1.0   # no day stop (or a wrong one: rule 7 says so)
+    before = _minutes(stop_from) - _minutes(leave)
+    after = _minutes(back) - _minutes(stop_until)
+    return max(before, after) / (before + after)
 
 
 def check_vehicle_types(edited, stored, fleets):

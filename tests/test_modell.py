@@ -198,7 +198,7 @@ def test_failed_forecast_waits_30_minutes_and_says_why(prices_until_tomorrow, mo
 def test_without_lightgbm_the_app_keeps_running(prices_until_tomorrow, monkeypatch):
     monkeypatch.setitem(sys.modules, "ml_model", None)   # makes `import ml_model` fail
     modell.update_forecast()
-    assert "pip install lightgbm" in modell.forecast_problem()[0]
+    assert "pip install -r requirements.txt" in modell.forecast_problem()[0]
 
 
 def test_no_forecast_without_real_prices():

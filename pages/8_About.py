@@ -50,7 +50,8 @@ st.markdown(
 st.subheader("What we simplify")
 st.markdown(
     """
-- Chargers are counted per hour: the plan never needs more chargers at once than the depot has, and two vans may take turns on one charger within an hour. The comparison “charging on arrival” and the Savings page still give every van its own charger.
+- Chargers: the plan never needs more chargers at once than the depot has. Vans only change chargers during working hours (07:30–17:00), when two vans may also take turns on one charger within an hour; at night every van keeps its charger until it leaves. The comparison “charging on arrival” and the Savings page still give every van its own charger.
+- Day stop (optional, Fleet page): a vehicle can come back during the day and leave again. The day's km are split by driving time before and after the stop, and it can charge in the full hours in between. “Vans leave with” counts for that departure too. The Savings page only replays the nights.
 - The tariffs start as example values. Enter the real surcharges of your utility on the Company page (see ElCom).
 - One fixed exchange rate: 0.94 CHF per euro.
 - Charging losses are a fixed 10 %: 90 % of the energy from the grid reaches the battery.

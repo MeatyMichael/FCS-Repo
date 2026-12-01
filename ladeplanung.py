@@ -23,6 +23,7 @@ What the pages use:
     plan_fleet(vehicles, prices, leave_with_percent, factors, chargers) -> one result per vehicle
     winter_factors(temperatures) -> how much more the vehicles use on each day (winter mode)
     charger_use(results)    -> how many chargers the plan uses in every hour
+    swap_hours(hours)       -> the hours in which somebody can move a van to another charger
     plan_vehicle(...)       the linear program for one vehicle
     plan_together(...)      one linear program for vehicles that share the chargers (added 1 Dec 2026)
     charge_on_arrival(...)  the comparison: charge from arrival until the next tour fits
@@ -49,6 +50,13 @@ WARM_FROM = 15.0           # °C: no extra above this temperature
 EXTRA_PER_DEGREE = 0.015   # +1.5 % per °C below WARM_FROM
 MAX_EXTRA = 0.5            # never more than +50 %
 DAYTIME = range(7, 19)     # 07:00-18:59: the hours the vehicles are on the road
+
+# Moving a van to another charger (added 1 Dec 2026 with Claude, Cosmo's rule): somebody has to
+# unplug one van and plug in the next, and that only happens during working hours, from 07:30
+# to 17:00. At night a van keeps its charger until it leaves, and a van without a charger waits
+# for the morning. A driver who comes back at night plugs the van in at a free charger.
+SWAP_FROM = 7.5      # 07:30
+SWAP_UNTIL = 17.0    # 17:00
 
 
 # ---------------------------------------------------------------------------
@@ -114,25 +122,39 @@ def plan_vehicle(prices, available, trips, e_start, e_max, e_reserve, p_max, eta
     return np.round(result.x, 2)
 
 
-def plan_together(prices, rules, chargers, eta=ETA):
+def plan_together(prices, rules, chargers, eta=ETA, swap=None):
     """One linear program for several vehicles that share `chargers` chargers (added 1 Dec 2026).
 
     Args:
         prices: price of every hour in Rp./kWh, as for plan_vehicle()
         rules: one tuple per vehicle: (available, trips, e_start, e_max, e_reserve, p_max, e_leave)
         chargers: number of chargers in the depot
+        swap: True for every hour in which somebody can move a van to another charger
+            (swap_hours()). None = in every hour.
 
-    The rules of every vehicle stay the same (lp_rules). One rule per hour is new:
+    The rules of every vehicle stay the same (lp_rules). New are the chargers:
+
+    1. In the swap hours (07:30-17:00) one rule per hour:
 
         sum over the vehicles of  kWh / p_max  <=  chargers
 
-    kWh / p_max is the share of the hour a vehicle needs a charger (11 kWh at 11 kW =
-    the whole hour, 5.5 kWh = half of it). So never more than `chargers` vehicles
-    charge at the same time; two vehicles may also use one charger one after the other
-    within the same hour (someone moves the plug).
+       kWh / p_max is the share of the hour a vehicle needs a charger (11 kWh at 11 kW =
+       the whole hour, 5.5 kWh = half of it). So never more than `chargers` vehicles
+       charge at the same time; two vehicles may also use one charger one after the other
+       within the same hour (someone moves the plug).
+
+    2. At night nobody moves the plugs. So for every vehicle and every night there is one
+       yes/no variable y: y = 1, the vehicle keeps a charger for the whole night, y = 0,
+       it charges nothing that night:
+
+        kWh of the vehicle that night  <=  p_max x hours of the night x y
+
+       and in every night hour at most `chargers` vehicles in the depot have y = 1.
+       Because y can only be 0 or 1, this is a mixed integer program; linprog solves it
+       with the option integrality (same solver, HiGHS).
 
     The variables are the kWh of vehicle 1 in every hour, then those of vehicle 2, ...
-    so A has one block of columns per vehicle.
+    so A has one block of columns per vehicle. After them come the y of all the nights.
 
     Returns:
         A list with one numpy array per vehicle (kWh from the grid in each hour).
@@ -141,26 +163,71 @@ def plan_together(prices, rules, chargers, eta=ETA):
         ValueError: if the chargers are not enough for every tour.
     """
     n, k = len(prices), len(rules)
+    swap = [True] * n if swap is None else list(swap)
+    night_list = [(i, night) for i, rule in enumerate(rules) for night in nights(rule[0], swap)]
+    m = len(night_list)          # one y per vehicle and night
+    width = n * k + m            # number of variables
     rows, b, bounds = [], [], []
     for i, (available, trips, e_start, e_max, e_reserve, p_max, e_leave) in enumerate(rules):
         A_i, b_i, bounds_i = lp_rules(available, trips, e_start, e_max, e_reserve, p_max, eta, e_leave)
-        block = np.zeros((len(A_i), n * k))
+        block = np.zeros((len(A_i), width))
         block[:, i * n:(i + 1) * n] = A_i               # the vehicle's own rules, in its columns
         rows.append(block)
         b += b_i
         bounds += bounds_i
-    # The chargers: one row per hour, 1 / p_max in the column of that hour of every vehicle
-    shared = np.zeros((n, n * k))
+    # 1. The swap hours: one row per hour, 1 / p_max in the column of that hour of every vehicle
+    day = [t for t in range(n) if swap[t]]
+    shared = np.zeros((n, width))
     for i, rule in enumerate(rules):
         shared[:, i * n:(i + 1) * n] = np.eye(n) / rule[5]
-    rows.append(shared)
-    b += [chargers] * n
+    rows.append(shared[day])
+    b += [chargers] * len(day)
+    # 2. The nights: kWh that night - p_max x hours x y <= 0 ...
+    link = np.zeros((m, width))
+    for j, (i, night) in enumerate(night_list):
+        link[j, [i * n + t for t in night]] = 1
+        link[j, n * k + j] = -rules[i][5] * len(night)
+    rows.append(link)
+    b += [0] * m
+    # ... and in every night hour, the sum of y of the vehicles in the depot <= chargers
+    held = np.zeros((n, width))
+    for j, (_, night) in enumerate(night_list):
+        held[night, n * k + j] = 1
+    night_hours = [t for t in range(n) if not swap[t]]
+    rows.append(held[night_hours])
+    b += [chargers] * len(night_hours)
+    bounds += [(0, 1)] * m
 
-    result = linprog(c=np.tile(prices, k), A_ub=np.vstack(rows), b_ub=b, bounds=bounds, method="highs")
+    costs = np.concatenate([np.tile(prices, k), np.zeros(m)])   # y itself costs nothing
+    integer = [0] * (n * k) + [1] * m                             # the y are whole numbers (0 or 1)
+    result = linprog(c=costs, A_ub=np.vstack(rows), b_ub=b, bounds=bounds, integrality=integer, method="highs")
     if not result.success:   # the vehicles need more charging time than the chargers have
         raise ValueError(f"No charging plan possible with {chargers} chargers: {result.message}")
-    x = np.round(result.x, 2)
+    x = np.round(result.x[:n * k], 2)
     return [x[i * n:(i + 1) * n] for i in range(k)]
+
+
+def swap_hours(hours):
+    """True for every hour of the plan that lies completely between SWAP_FROM and SWAP_UNTIL (07:30-17:00).
+
+    Example: 08:00-09:00 and 16:00-17:00 are True; 07:00-08:00 is False (until 07:30 it is still night).
+    """
+    return [SWAP_FROM <= hour.hour + hour.minute / 60 <= SWAP_UNTIL - 1 for hour in hours]
+
+
+def nights(available, swap):
+    """The nights of one vehicle: lists of hour positions in a row where it is in the depot outside the swap hours.
+
+    Example: available = [1, 1, 1, 0, 1], swap = [True, False, False, False, False] -> [[1, 2], [4]]
+    """
+    found = []
+    for t, (here, can_swap) in enumerate(zip(available, swap)):
+        if here and not can_swap:
+            if found and found[-1][-1] == t - 1:   # the next hour of the same night
+                found[-1].append(t)
+            else:
+                found.append([t])
+    return found
 
 
 def charge_on_arrival(available, trips, e_start, e_max, e_reserve, p_max, eta=ETA, e_leave=0.0):
@@ -245,6 +312,11 @@ def vehicle_hours(van, hours, factors=None):
     The vehicle comes back tonight at depot_arrival. On every later day with km
     in the schedule it leaves at depot_departure and comes back at depot_arrival.
     A day with 0 km (e.g. Sunday) it stays in the depot, so it can charge all day.
+
+    Day stop (added 1 Dec 2026 with Claude): if the van has stop_from and stop_until, it
+    is back in the depot in between and can charge there (only full hours count). The day
+    is then two tours, and the day's km are split by driving time: 07:00-12:00 and
+    13:00-18:00 = 5 and 5 hours, so each tour gets half of the km.
     """
     start, end = hours[0], hours[-1] + timedelta(hours=1)
     # Times when the vehicle is on the road: from ... until ...
@@ -256,9 +328,18 @@ def vehicle_hours(van, hours, factors=None):
         if km > 0:
             leave = datetime.combine(day, van["depot_departure"], tzinfo=TZ)
             back = datetime.combine(day, van["depot_arrival"], tzinfo=TZ)
-            away.append((leave, back))
             factor = factors[day][1] if factors and day in factors else 1.0
-            tours.append((leave, km * van["consumption_kwh_100km"] / 100 * factor))
+            kwh = km * van["consumption_kwh_100km"] / 100 * factor
+            stop_from, stop_until = van.get("stop_from"), van.get("stop_until")   # None = no day stop
+            if pd.isna(stop_from) or pd.isna(stop_until):
+                away.append((leave, back))
+                tours.append((leave, kwh))
+            else:
+                pause = datetime.combine(day, stop_from, tzinfo=TZ)        # back in the depot
+                again = datetime.combine(day, stop_until, tzinfo=TZ)       # leaves again
+                away += [(leave, pause), (again, back)]
+                morning = (pause - leave) / ((pause - leave) + (back - again))   # share of the driving time
+                tours += [(leave, kwh * morning), (again, kwh * (1 - morning))]
         day += timedelta(days=1)
 
     # An hour counts only if the vehicle is in the depot for all of it:
@@ -298,26 +379,41 @@ def sessions(hours, x, is_forecast):
     return found
 
 
-def charger_use(results):
-    """How many chargers the plan uses in every hour: the sum of kWh / charger power.
+def charger_need(x, available, power, swap):
+    """How much of a charger one vehicle needs in every hour of its plan x (added 1 Dec 2026).
 
-    Example: two vans with 11 kW chargers, one charges 11 kWh and one 5.5 kWh in an
-    hour: 1 + 0.5 = 1.5 chargers. Vehicles without a plan (error) do not count.
+    In the swap hours: kWh / power (11 kWh at 11 kW = 1, the whole hour; vans can take turns).
+    At night: 1 in every hour of the night if the vehicle charges at all that night,
+    because nobody unplugs it before it leaves.
+    """
+    need = np.where(swap, np.asarray(x) / power, 0.0)
+    for night in nights(available, swap):
+        if np.asarray(x)[night].sum() >= 0.05:      # less is rounding noise, not charging
+            need[night] = 1.0
+    return need
+
+
+def charger_use(results):
+    """How many chargers the plan uses in every hour: the sum of charger_need() of all vehicles.
+
+    Example in a swap hour: two vans with 11 kW chargers, one charges 11 kWh and one 5.5 kWh:
+    1 + 0.5 = 1.5 chargers. At night every van that charges that night counts 1 for the whole
+    night. Vehicles without a plan (error) do not count.
     """
     planned = [r for r in results if not r["error"]]
     if not planned:
         return np.zeros(0)
-    return sum(r["plan_kwh"] / r["power_kw"] for r in planned)
+    return sum(r["charger_need"] for r in planned)
 
 
 def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=None):
     """Plan every vehicle, and make them share the chargers if there are fewer chargers than vehicles.
 
     First each vehicle is planned on its own (ML_CONCEPT.md step 6). If the plans then
-    charge more vehicles at the same time than there are chargers, all vehicles are
-    planned again together with plan_together() (since 1 Dec 2026). If even that is
-    not possible, the plans on their own are kept and charger_use() shows that they
-    need more chargers (the pages warn).
+    need more chargers at the same time than there are (charger_use(): at night a van
+    keeps its charger all night), all vehicles are planned again together with
+    plan_together() (since 1 Dec 2026). If even that is not possible, the plans on their
+    own are kept and charger_use() shows that they need more chargers (the pages warn).
 
     Args:
         vehicles: the fleet with the type data (battery_kwh, consumption_kwh_100km,
@@ -334,6 +430,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
     """
     hours = list(prices["ts"])
     price = prices["rp_kwh"].to_numpy()
+    swap = swap_hours(hours)      # the hours in which somebody can move a van to another charger
     results, rules_of = [], []
     for _, van in vehicles.iterrows():
         battery = van["battery_kwh"]
@@ -369,6 +466,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
             "plan_chf": round(float(plan @ price) / 100, 2),  # @ = sum of kWh x price
             "arrival_chf": round(float(arrival @ price) / 100, 2),
             "curve": battery_curve(plan, lp_trips, e_start),
+            "charger_need": charger_need(plan, available, van["charging_power_kw"], swap),
             "error": error,
         })
         rules_of.append(rules + (e_leave,))   # for plan_together() below
@@ -378,7 +476,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
     if chargers is not None and len(use) and use.max() > chargers + 0.01:
         ok = [i for i, r in enumerate(results) if not r["error"]]
         try:
-            plans = plan_together(price, [rules_of[i] for i in ok], chargers)
+            plans = plan_together(price, [rules_of[i] for i in ok], chargers, swap=swap)
         except ValueError:
             return results   # not enough chargers for every tour: charger_use() shows it
         for i, plan in zip(ok, plans):
@@ -386,4 +484,5 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
             r["plan_kwh"] = plan
             r["plan_chf"] = round(float(plan @ price) / 100, 2)
             r["curve"] = battery_curve(plan, rules_of[i][1], rules_of[i][2])
+            r["charger_need"] = charger_need(plan, rules_of[i][0], r["power_kw"], swap)
     return results

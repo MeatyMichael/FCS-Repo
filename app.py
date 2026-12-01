@@ -6,6 +6,9 @@ Start the app with:  python -m streamlit run app.py
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 Added with Claude on 30 Nov 2026: the start page "Tonight" and the button that downloads the prices.
+Changed with Claude on 1 Dec 2026: the sidebar shows small dropdown buttons, one for each of the three menu
+groups and one for the data and sources, and at the bottom the company and the tariff (team feedback: a
+visitor did not know where to start, and the sidebar showed too much).
 """
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import streamlit as st
 import BuildDB
 import modell
 from daten import data_source, database_ready, get_tariffs, save_setting
-from ui_helpers import chosen_tariff, company, describe_tariff, download_prices, init_state
+from ui_helpers import company, describe_tariff, download_prices, init_state
 
 # Must be the first Streamlit command, and only once (here, not in the pages).
 st.set_page_config(page_title="VOLT", page_icon=":material/ev_station:", layout="wide")
@@ -26,42 +29,61 @@ st.logo(IMAGES / "logo.png", icon_image=IMAGES / "icon.png", size="large")
 
 # The menu: Each page is a file in pages/.
 # A dictionary makes groups: "" has no heading, "Settings" gets a small heading.
+# Since 1 Dec 2026 (created with Claude) every group has a heading, in the order a visitor needs them:
+# tonight's plan first, then the prices behind it, then the fleet and the settings.
 pages = {
-    "": [
+    "Tonight's plan": [
         st.Page("pages/0_Tonight.py", title="Tonight", icon=":material/bedtime:", default=True),
-        st.Page("pages/1_Prices.py", title="Prices", icon=":material/show_chart:"),
-        st.Page("pages/2_Fleet.py", title="Fleet", icon=":material/local_shipping:"),
         st.Page("pages/3_Plan.py", title="Plan", icon=":material/battery_charging_full:"),
         st.Page("pages/4_Depot.py", title="Depot", icon=":material/ev_station:"),
         st.Page("pages/5_Savings.py", title="Savings", icon=":material/savings:"),
+    ],
+    "Prices and forecast": [
+        st.Page("pages/1_Prices.py", title="Prices", icon=":material/show_chart:"),
         st.Page("pages/6_Forecast.py", title="Forecast", icon=":material/insights:"),
     ],
-    "Settings": [
+    "Fleet and settings": [
+        st.Page("pages/2_Fleet.py", title="Fleet", icon=":material/local_shipping:"),
         st.Page("pages/7_Company.py", title="Company", icon=":material/storefront:"),
         st.Page("pages/8_About.py", title="About", icon=":material/info:"),
     ],
 }
 # st.navigation() builds the menu and returns the page the user picked.
 # The page itself is drawn at the very end, by navigation.run().
-navigation = st.navigation(pages)
+# position="hidden" (1 Dec 2026, with Claude): Streamlit's own list of pages is hidden, because the
+# sidebar shows every group as a small dropdown button instead (below), so the sidebar stays short.
+navigation = st.navigation(pages, position="hidden")
+GROUP_ICONS = {"Tonight's plan": ":material/bedtime:", "Prices and forecast": ":material/show_chart:",
+               "Fleet and settings": ":material/local_shipping:"}
+# A dropdown stays open after a click on a page, so we close all of them when the page changes
+if st.session_state.get("last_page") != navigation.title:
+    for group in pages:
+        st.session_state["menu " + group] = False
+    st.session_state.last_page = navigation.title
+with st.sidebar:
+    for group, group_pages in pages.items():
+        # the group of the page that is open is written in bold
+        here = any(page.title == navigation.title for page in group_pages)
+        with st.popover(f"**{group}**" if here else group, icon=GROUP_ICONS[group], type="tertiary",
+                        key="menu " + group, on_change="rerun"):
+            for page in group_pages:
+                st.page_link(page)   # the page that is open is highlighted
+    st.divider()
 
 # Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours
 # (a few seconds) and tries at most every 30 minutes. The very first download (a few minutes) is done by hand with
 # `python BuildDB.py`, so the app never hangs on the first start.
+notice = None    # what the price update reports, e.g. "not published yet" (shown under "Data and sources")
+problem = None   # why the newest price forecast is missing (shown under "Data and sources")
 if database_ready():
     with st.spinner("checking for new electricity prices..."):
         notice = BuildDB.update_if_needed()
-    if notice:
-        st.sidebar.info(notice)
     # Then the price forecast for the two days after that: the app runs ml_model.py by
     # itself once a day, as soon as the new prices are in (modell.py, section 3)
     if modell.forecast_due():
         with st.spinner("Updating the price forecast for the next days (once a day, can take a minute) ..."):
             modell.update_forecast()
     problem = modell.forecast_problem()
-    if problem:
-        text, reason = problem
-        st.sidebar.caption(f":material/schedule: {text}", help=reason)   # the reason shows on hover
 
 init_state()
 
@@ -78,21 +100,20 @@ tariff_names = dict(zip(tariffs["tariff_id"], tariffs["name"]))  # 1 -> "Exchang
 
 profile = company()
 with st.sidebar:
-    # Defines who is using the app, (the company's account)
-    if profile["company_name"]:
-        st.markdown(f"**{profile['company_name']}**")
-        depot = profile["depot_address"] or "Depot"
-        st.caption(f"{depot} · {st.session_state.chargers} chargers")
-    else:
-        st.page_link("pages/7_Company.py", label="Set up your company", icon=":material/add_business:")
-    st.selectbox("Tariff", [int(i) for i in tariff_names], key="tariff_id",
-                 format_func=lambda i: tariff_names[i], on_change=remember_tariff,
-                 help="From the table tariffs: what your utility adds to the exchange price. "
-                      "You can edit the tariffs on the Company page.")
-    st.caption(describe_tariff(chosen_tariff()))
-    st.divider()
     if database_ready():
-        st.caption(data_source())   # "Real prices until Fri 27 Nov 23:00."
+        # Since 1 Dec 2026 (with Claude): the data status, the sources and the theme hint fold into
+        # one small dropdown button. The clock icon shows that the prices or the
+        # forecast are not up to date, the tick that everything is.
+        icon = ":material/schedule:" if notice or problem else ":material/check_circle:"
+        with st.popover("Data and sources", icon=icon, type="tertiary"):
+            st.caption(data_source())   # "Real prices until Fri 27 Nov 23:00."
+            if notice:
+                st.caption(notice)
+            if problem:
+                text, reason = problem
+                st.caption(f"{text} {reason}")
+            st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
+            st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")
     else:
         st.warning(data_source())   # no prices yet: say so clearly
         # Without prices the app never updates by itself (see above), e.g. on Streamlit Cloud
@@ -103,9 +124,29 @@ with st.sidebar:
                 st.error(f"The download did not work: {problem}")
             else:
                 st.rerun()           # start again, now with the real prices
-    st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
-    # Streamlit cannot switch the theme from Python, so we point to its own switch
-    st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")
+        st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
+        # Streamlit cannot switch the theme from Python, so we point to its own switch
+        st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")
+
+    # Since 1 Dec 2026 (with Claude): the company and the tariff are the two last options, pinned
+    # to the bottom left. Streamlit has no setting for this, so it is the one bit of CSS in the app:
+    # a container with key="sidebar_bottom" gets the CSS class "st-key-sidebar_bottom".
+    st.html("<style>.st-key-sidebar_bottom {position: fixed; bottom: 1.5rem;}</style>")
+    with st.container(key="sidebar_bottom"):
+        # Defines who is using the app, (the company's account)
+        if profile["company_name"]:
+            depot = profile["depot_address"] or "Depot"
+            if st.button(profile["company_name"], icon=":material/storefront:", type="tertiary",
+                         help=f"{depot} · {st.session_state.chargers} chargers"):
+                st.switch_page("pages/7_Company.py")
+        elif st.button("Set up your company", icon=":material/add_business:", type="tertiary"):
+            st.switch_page("pages/7_Company.py")
+        with st.popover("Tariff", icon=":material/payments:", type="tertiary"):
+            st.radio("Tariff", [int(i) for i in tariff_names], key="tariff_id",
+                     format_func=lambda i: tariff_names[i], on_change=remember_tariff,
+                     captions=[describe_tariff(row) for _, row in tariffs.iterrows()],   # one line per tariff
+                     help="From the table tariffs: what your utility adds to the exchange price. "
+                          "You can edit the tariffs on the Company page.")
 
 # Draw the chosen page. Everything above (sidebar, price update) runs first, on every page.
 navigation.run()
