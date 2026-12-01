@@ -1,7 +1,7 @@
 """
-checks.py - input checks for the fleet table and the vehicle types (role B, Cosmo).
+checks.py - input checks for the fleet table, the vehicle types and the tariffs (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic). check_tariffs() added with Claude on 1 Dec 2026.
 Test: `pytest tests/test_checks.py`.
 """
 
@@ -148,4 +148,61 @@ def check_vehicle_types(edited, stored, fleets):
         if vans:
             errors.append(f"{vehicle_type['name']} is still used by {', '.join(vans)}. "
                           "Give these vans another type (and press Save changes) before deleting it.")
+    return errors
+
+
+def check_tariffs(edited, chosen_id):
+    """Check the table of tariffs (Company page) and return one error message per problem.
+
+    An empty list means everything is fine, and only then can the tariffs be saved.
+
+    edited: the tariffs as the user changed them, with the columns tariff_id (empty for
+        a new tariff), name, surcharge_rp_kwh, peak_surcharge_rp_kwh, peak_start, peak_end.
+    chosen_id: the tariff that is chosen in the sidebar right now.
+
+    Rules:
+        1. Every tariff needs a name, and no two tariffs may have the same name.
+        2. The surcharge must be filled in and at least 0 (0 = the exchange price only).
+        3. A peak tariff needs all three: the peak surcharge (at least 0), "from" and "until"
+           as whole hours with 0 <= from < until <= 24. Or none of the three: no peak tariff.
+        4. The tariff chosen in the sidebar cannot be deleted.
+        5. At least one tariff must be left.
+    """
+    if len(edited) == 0:
+        return ["Keep at least one tariff."]                        # rule 5
+
+    errors = []
+    names = [str(name).strip() for name in edited["name"] if not pd.isna(name)]
+    peak_columns = ["peak_surcharge_rp_kwh", "peak_start", "peak_end"]
+
+    row = 0
+    for _, tariff in edited.iterrows():
+        row = row + 1
+        # Rule 1: a name, and no name twice
+        name = tariff["name"]
+        if pd.isna(name) or str(name).strip() == "":
+            errors.append(f"Row {row}: the tariff needs a name")
+            name = f"Row {row}"
+        elif names.count(str(name).strip()) > 1:
+            errors.append(f"{name}: two tariffs have this name")
+        # Rule 2: the surcharge
+        if pd.isna(tariff["surcharge_rp_kwh"]) or tariff["surcharge_rp_kwh"] < 0:
+            errors.append(f"{name}: the surcharge must be filled in (0 or more)")
+        # Rule 3: all three peak columns, or none of them
+        filled = [not pd.isna(tariff[column]) for column in peak_columns]
+        if any(filled) and not all(filled):
+            errors.append(f"{name}: a peak tariff needs the peak surcharge, “from” and “until” "
+                          "(or leave all three empty)")
+        elif all(filled):
+            start, end = tariff["peak_start"], tariff["peak_end"]
+            if tariff["peak_surcharge_rp_kwh"] < 0:
+                errors.append(f"{name}: the peak surcharge must be 0 or more")
+            if start != int(start) or end != int(end) or not 0 <= start < end <= 24:
+                errors.append(f"{name}: the peak hours must be whole hours, “from” before “until”, "
+                              "between 0 and 24")
+
+    # Rule 4: the tariff chosen in the sidebar must still be there
+    kept = [int(i) for i in edited["tariff_id"].dropna()]
+    if chosen_id not in kept:
+        errors.append("The tariff chosen in the sidebar cannot be deleted. Choose another one there first.")
     return errors

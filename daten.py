@@ -16,6 +16,7 @@ What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
     get_market_prices(start, end)    -> DataFrame ts, market_rp, is_forecast
     get_tariffs()                    -> DataFrame from the table tariffs
+    save_tariffs(tariffs)            -> writes the edited tariffs back (Company page, 1 Dec 2026)
     get_vehicle_types()              -> DataFrame from the table vehicle_types
     save_vehicle_types(types)        -> writes the edited types back (Fleet page)
     get_fleet() / save_fleet(fleet, types) -> the vans with their km per weekday
@@ -89,6 +90,49 @@ def get_tariffs():
     tariffs = pd.read_sql("SELECT * FROM tariffs ORDER BY tariff_id", connection)
     connection.close()
     return tariffs
+
+
+def _same(a, b):
+    """True if two cells hold the same value (two empty cells count as the same)."""
+    if pd.isna(a) or pd.isna(b):
+        return pd.isna(a) and pd.isna(b)
+    return float(a) == float(b)
+
+
+def save_tariffs(tariffs):
+    """Write the edited tariffs back into the table tariffs (Company page, added 1 Dec 2026 with Claude).
+
+    Like save_vehicle_types(): a tariff keeps its number (tariff_id), a new row gets a
+    new number, and a tariff that is no longer in the table is deleted. A tariff the
+    user typed in or changed gets the source "OWN", so the app no longer calls it an
+    example. Only call this when check_tariffs() found no problems.
+    """
+    stored = get_tariffs().set_index("tariff_id")
+    kept = [int(i) for i in tariffs["tariff_id"].dropna()]   # the tariffs that are still there
+    connection = _connect()
+    cursor = connection.cursor()
+    for tariff_id in stored.index:
+        if int(tariff_id) not in kept:
+            cursor.execute("DELETE FROM tariffs WHERE tariff_id = ?", (int(tariff_id),))
+    numbers = ["surcharge_rp_kwh", "peak_surcharge_rp_kwh", "peak_start", "peak_end"]
+    for _, row in tariffs.iterrows():
+        peak = not pd.isna(row["peak_surcharge_rp_kwh"])     # check_tariffs(): all three or none
+        values = (str(row["name"]).strip(), float(row["surcharge_rp_kwh"]),
+                  float(row["peak_surcharge_rp_kwh"]) if peak else None,
+                  int(row["peak_start"]) if peak else None,
+                  int(row["peak_end"]) if peak else None)
+        if pd.isna(row["tariff_id"]):
+            cursor.execute("""INSERT INTO tariffs (name, surcharge_rp_kwh, peak_surcharge_rp_kwh, peak_start,
+                              peak_end, source) VALUES (?, ?, ?, ?, ?, 'OWN')""", values)
+            continue
+        old = stored.loc[int(row["tariff_id"])]
+        changed = str(old["name"]) != values[0] or not all(_same(old[c], row[c]) for c in numbers)
+        source = "OWN" if changed else old["source"]
+        cursor.execute("""UPDATE tariffs SET name = ?, surcharge_rp_kwh = ?, peak_surcharge_rp_kwh = ?,
+                          peak_start = ?, peak_end = ?, source = ? WHERE tariff_id = ?""",
+                       values + (source, int(row["tariff_id"])))
+    connection.commit()
+    connection.close()
 
 
 def get_vehicle_types():

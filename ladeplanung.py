@@ -20,9 +20,11 @@ day 1 have real exchange prices, day 2 and day 3 the forecast of ml_model.py
 tomorrow after 13:00 the app plans again with the new prices.
 
 What the pages use:
-    plan_fleet(vehicles, prices, leave_with_percent, factors) -> one result per vehicle
+    plan_fleet(vehicles, prices, leave_with_percent, factors, chargers) -> one result per vehicle
     winter_factors(temperatures) -> how much more the vehicles use on each day (winter mode)
+    charger_use(results)    -> how many chargers the plan uses in every hour
     plan_vehicle(...)       the linear program for one vehicle
+    plan_together(...)      one linear program for vehicles that share the chargers (added 1 Dec 2026)
     charge_on_arrival(...)  the comparison: charge from arrival until the next tour fits
 """
 
@@ -52,28 +54,13 @@ DAYTIME = range(7, 19)     # 07:00-18:59: the hours the vehicles are on the road
 # ---------------------------------------------------------------------------
 # 1. The linear program for one vehicle
 # ---------------------------------------------------------------------------
-def plan_vehicle(prices, available, trips, e_start, e_max, e_reserve, p_max, eta=ETA, e_leave=0.0):
-    """kWh from the grid in every hour, as cheap as possible.
+def lp_rules(available, trips, e_start, e_max, e_reserve, p_max, eta=ETA, e_leave=0.0):
+    """The rules of one vehicle in the form linprog wants: (A, b, bounds), meaning "A times x <= b".
 
-    Args:
-        prices: price of every hour in Rp./kWh (with the tariff), until the end of day 3
-        available: 1 = the vehicle is in the depot, 0 = on the road (same length as prices)
-        trips: list of (index of the departure hour, kWh the tour uses), in time order.
-            The index is the first hour the vehicle is no longer in the depot.
-        e_start: kWh in the battery at the start
-        e_max: battery size in kWh (full)
-        e_reserve: kWh that must be left after every tour
-        p_max: charger power in kW, so at most p_max kWh per hour
-        eta: share of the grid energy that ends up in the battery
-        e_leave: the vehicle leaves with at least this many kWh (0 = no extra rule)
-
-    Returns:
-        numpy array with the kWh from the grid in each hour.
-
-    Raises:
-        ValueError: if no plan keeps all the rules (e.g. a tour longer than the battery allows).
+    Same arguments as plan_vehicle(), without the prices. plan_vehicle() and
+    plan_together() both use it, so one vehicle has the same rules in both.
     """
-    n = len(prices)
+    n = len(available)
     # Every hour: between 0 and p_max kWh, and 0 while the vehicle is on the road
     bounds = [(0, p_max * a) for a in available]
     # linprog wants the rules as "A times x <= b": one row of A and one number of b per rule
@@ -96,11 +83,84 @@ def plan_vehicle(prices, available, trips, e_start, e_max, e_reserve, p_max, eta
     # negative: then charging earns money and the program would charge without limit.
     A.append([eta] * n)
     b.append(e_max - e_start + used)
+    return A, b, bounds
 
+
+def plan_vehicle(prices, available, trips, e_start, e_max, e_reserve, p_max, eta=ETA, e_leave=0.0):
+    """kWh from the grid in every hour, as cheap as possible.
+
+    Args:
+        prices: price of every hour in Rp./kWh (with the tariff), until the end of day 3
+        available: 1 = the vehicle is in the depot, 0 = on the road (same length as prices)
+        trips: list of (index of the departure hour, kWh the tour uses), in time order.
+            The index is the first hour the vehicle is no longer in the depot.
+        e_start: kWh in the battery at the start
+        e_max: battery size in kWh (full)
+        e_reserve: kWh that must be left after every tour
+        p_max: charger power in kW, so at most p_max kWh per hour
+        eta: share of the grid energy that ends up in the battery
+        e_leave: the vehicle leaves with at least this many kWh (0 = no extra rule)
+
+    Returns:
+        numpy array with the kWh from the grid in each hour.
+
+    Raises:
+        ValueError: if no plan keeps all the rules (e.g. a tour longer than the battery allows).
+    """
+    A, b, bounds = lp_rules(available, trips, e_start, e_max, e_reserve, p_max, eta, e_leave)
     result = linprog(c=prices, A_ub=A, b_ub=b, bounds=bounds, method="highs")
     if not result.success:   # e.g. a tour longer than the battery and the charging time allow
         raise ValueError(f"No charging plan possible: {result.message}")
     return np.round(result.x, 2)
+
+
+def plan_together(prices, rules, chargers, eta=ETA):
+    """One linear program for several vehicles that share `chargers` chargers (added 1 Dec 2026).
+
+    Args:
+        prices: price of every hour in Rp./kWh, as for plan_vehicle()
+        rules: one tuple per vehicle: (available, trips, e_start, e_max, e_reserve, p_max, e_leave)
+        chargers: number of chargers in the depot
+
+    The rules of every vehicle stay the same (lp_rules). One rule per hour is new:
+
+        sum over the vehicles of  kWh / p_max  <=  chargers
+
+    kWh / p_max is the share of the hour a vehicle needs a charger (11 kWh at 11 kW =
+    the whole hour, 5.5 kWh = half of it). So never more than `chargers` vehicles
+    charge at the same time; two vehicles may also use one charger one after the other
+    within the same hour (someone moves the plug).
+
+    The variables are the kWh of vehicle 1 in every hour, then those of vehicle 2, ...
+    so A has one block of columns per vehicle.
+
+    Returns:
+        A list with one numpy array per vehicle (kWh from the grid in each hour).
+
+    Raises:
+        ValueError: if the chargers are not enough for every tour.
+    """
+    n, k = len(prices), len(rules)
+    rows, b, bounds = [], [], []
+    for i, (available, trips, e_start, e_max, e_reserve, p_max, e_leave) in enumerate(rules):
+        A_i, b_i, bounds_i = lp_rules(available, trips, e_start, e_max, e_reserve, p_max, eta, e_leave)
+        block = np.zeros((len(A_i), n * k))
+        block[:, i * n:(i + 1) * n] = A_i               # the vehicle's own rules, in its columns
+        rows.append(block)
+        b += b_i
+        bounds += bounds_i
+    # The chargers: one row per hour, 1 / p_max in the column of that hour of every vehicle
+    shared = np.zeros((n, n * k))
+    for i, rule in enumerate(rules):
+        shared[:, i * n:(i + 1) * n] = np.eye(n) / rule[5]
+    rows.append(shared)
+    b += [chargers] * n
+
+    result = linprog(c=np.tile(prices, k), A_ub=np.vstack(rows), b_ub=b, bounds=bounds, method="highs")
+    if not result.success:   # the vehicles need more charging time than the chargers have
+        raise ValueError(f"No charging plan possible with {chargers} chargers: {result.message}")
+    x = np.round(result.x, 2)
+    return [x[i * n:(i + 1) * n] for i in range(k)]
 
 
 def charge_on_arrival(available, trips, e_start, e_max, e_reserve, p_max, eta=ETA, e_leave=0.0):
@@ -238,8 +298,26 @@ def sessions(hours, x, is_forecast):
     return found
 
 
-def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None):
-    """Plan every vehicle on its own (each one has its own charger, ML_CONCEPT.md step 6).
+def charger_use(results):
+    """How many chargers the plan uses in every hour: the sum of kWh / charger power.
+
+    Example: two vans with 11 kW chargers, one charges 11 kWh and one 5.5 kWh in an
+    hour: 1 + 0.5 = 1.5 chargers. Vehicles without a plan (error) do not count.
+    """
+    planned = [r for r in results if not r["error"]]
+    if not planned:
+        return np.zeros(0)
+    return sum(r["plan_kwh"] / r["power_kw"] for r in planned)
+
+
+def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=None):
+    """Plan every vehicle, and make them share the chargers if there are fewer chargers than vehicles.
+
+    First each vehicle is planned on its own (ML_CONCEPT.md step 6). If the plans then
+    charge more vehicles at the same time than there are chargers, all vehicles are
+    planned again together with plan_together() (since 1 Dec 2026). If even that is
+    not possible, the plans on their own are kept and charger_use() shows that they
+    need more chargers (the pages warn).
 
     Args:
         vehicles: the fleet with the type data (battery_kwh, consumption_kwh_100km,
@@ -247,6 +325,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None):
         prices: DataFrame from daten.get_prices(): ts, rp_kwh, is_forecast, one row per hour
         leave_with_percent: every vehicle leaves with at least this charge (0 = tour + reserve)
         factors: winter mode, {date: (temperature, factor)} from winter_factors(), or None
+        chargers: number of chargers in the depot (None = one charger per vehicle)
 
     Returns:
         A list with one dictionary per vehicle: name, the plan and the comparison
@@ -255,7 +334,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None):
     """
     hours = list(prices["ts"])
     price = prices["rp_kwh"].to_numpy()
-    results = []
+    results, rules_of = [], []
     for _, van in vehicles.iterrows():
         battery = van["battery_kwh"]
         e_start = van["battery_percent"] / 100 * battery
@@ -292,4 +371,19 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None):
             "curve": battery_curve(plan, lp_trips, e_start),
             "error": error,
         })
+        rules_of.append(rules + (e_leave,))   # for plan_together() below
+
+    # Shared chargers: only if the plans above charge more vehicles at once than there are chargers
+    use = charger_use(results)
+    if chargers is not None and len(use) and use.max() > chargers + 0.01:
+        ok = [i for i, r in enumerate(results) if not r["error"]]
+        try:
+            plans = plan_together(price, [rules_of[i] for i in ok], chargers)
+        except ValueError:
+            return results   # not enough chargers for every tour: charger_use() shows it
+        for i, plan in zip(ok, plans):
+            r = results[i]
+            r["plan_kwh"] = plan
+            r["plan_chf"] = round(float(plan @ price) / 100, 2)
+            r["curve"] = battery_curve(plan, rules_of[i][1], rules_of[i][2])
     return results

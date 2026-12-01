@@ -7,9 +7,13 @@ It continues to be improved and adapted depending on the needs of the team.
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions, type_renames, winter_mode_factors,
 fleet_plan, departure_of, night_plans, start_night and download_prices.
+Added with Claude on 1 Dec 2026: charger_note (the plan shares the chargers), and night_plans()
+shares out the minutes of every hour with depot.share_chargers().
 """
 
 from datetime import datetime, time, timedelta
+
+import math
 
 import pandas as pd
 import streamlit as st
@@ -18,8 +22,8 @@ import BuildDB
 from checks import check_fleet
 from daten import (KM_COLUMNS, TZ, get_fleet, get_prices, get_setting, get_tariffs, get_temperatures,
                    get_vehicle_types, save_charging_plan)
-from depot import make_plan
-from ladeplanung import ETA, plan_fleet, winter_factors
+from depot import make_plan, share_chargers
+from ladeplanung import ETA, charger_use, plan_fleet, winter_factors
 
 # The choices of "Vans leave with" on the Plan page: 0 = just the next tour plus the
 # reserve (the rule of the linear program), or at least 50 %, 60 %, ..., 100 %
@@ -79,7 +83,8 @@ def winter_mode_factors(start, end):
 def fleet_plan():
     """The charging plan of every vehicle, from tonight until the end of day 3 (day 0 = today).
 
-    It uses the settings of the app: the fleet, the tariff, "Vans leave with" and winter mode.
+    It uses the settings of the app: the fleet, the tariff, "Vans leave with", winter mode
+    and the number of chargers (Company page).
     Returns a dictionary with start, end, vehicles, prices, factors (winter mode) and
     results (one per vehicle, from ladeplanung.plan_fleet()), or None if the fleet
     table is empty or has mistakes (the Fleet page says which).
@@ -97,9 +102,28 @@ def fleet_plan():
     # Winter mode: how much more the vehicles use on each day (None = switched off)
     factors = winter_mode_factors(start, end)
     # The linear program for every vehicle (ladeplanung.py)
-    results = plan_fleet(vehicles, prices, st.session_state.leave_with, factors)
+    results = plan_fleet(vehicles, prices, st.session_state.leave_with, factors, st.session_state.chargers)
     return {"start": start, "end": end, "vehicles": vehicles, "prices": prices,
             "factors": factors, "results": results}
+
+
+def charger_note(plan):
+    """One sentence about the chargers for the Tonight and Plan pages: ("warning", text), ("caption", text) or None.
+
+    "warning": the chargers are not enough for every tour. "caption": the vehicles share
+    the chargers (more vehicles than chargers). None: every vehicle has its own charger.
+    """
+    chargers = st.session_state.chargers
+    have = "1 charger" if chargers == 1 else f"{chargers} chargers"
+    use = charger_use(plan["results"])        # chargers in use in every hour
+    if len(use) and use.max() > chargers + 0.01:
+        return "warning", (f"{have} {'is' if chargers == 1 else 'are'} not enough to charge every vehicle in "
+                           f"time: this plan needs up to {math.ceil(use.max() - 0.01)} at the same time. Add "
+                           "chargers on the Company page, or check the km of the vehicles.")
+    if len(plan["vehicles"]) > chargers:
+        return "caption", (f":material/ev_station: {len(plan['vehicles'])} vehicles share {have}: "
+                           f"the plan never charges more than {chargers} at the same time.")
+    return None
 
 
 def departure_of(result, plan):
@@ -120,15 +144,23 @@ def night_plans(plan):
     depot.make_plan(); blocks_of_van_id = vehicle_id -> [(hour, kWh), ...].
     """
     hours = list(plan["prices"]["ts"])
+    planned = [r for r in plan["results"] if not r["error"]]   # vehicles that could not be planned are left out
+    # Every hour with at least 0.05 kWh (less is rounding noise from the solver)
+    blocks_of = {r["name"]: [(hour, float(kwh)) for hour, kwh in zip(hours, r["plan_kwh"]) if kwh >= 0.05]
+                 for r in planned}
+    # Fewer chargers than vehicles (added 1 Dec 2026): the minutes of every hour are shared out,
+    # so the Depot page never shows more vehicles charging than there are chargers.
+    chargers = st.session_state.chargers
+    note = charger_note(plan)                 # "caption": the vehicles share enough chargers
+    sessions_of = {}
+    if len(planned) > chargers and note and note[0] == "caption":
+        sessions_of = share_chargers(blocks_of, {r["name"]: r["power_kw"] for r in planned}, chargers)
     plans, blocks_of_van_id = [], {}
-    for r in plan["results"]:
-        if r["error"]:                       # this vehicle could not be planned
-            continue
+    for r in planned:
         departure, _ = departure_of(r, plan)
-        # Every hour with at least 0.05 kWh (less is rounding noise from the solver)
-        blocks = [(hour, float(kwh)) for hour, kwh in zip(hours, r["plan_kwh"]) if kwh >= 0.05]
+        blocks = blocks_of[r["name"]]
         plans.append(make_plan(r["name"], blocks, r["battery_kwh"], r["battery_percent"], r["power_kw"],
-                               r["plug_in"], departure, eta=ETA))
+                               r["plug_in"], departure, eta=ETA, sessions=sessions_of.get(r["name"])))
         if not pd.isna(r["vehicle_id"]):      # vans not saved yet have no number
             blocks_of_van_id[r["vehicle_id"]] = blocks
     return plans, blocks_of_van_id

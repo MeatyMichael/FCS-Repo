@@ -50,8 +50,8 @@ st.markdown(
 st.subheader("What we simplify")
 st.markdown(
     """
-- Every van has its own charger (the Plan page warns if there are fewer chargers than vans).
-- The tariffs are example values. Real surcharges come from your utility (see ElCom).
+- Chargers are counted per hour: the plan never needs more chargers at once than the depot has, and two vans may take turns on one charger within an hour. The comparison “charging on arrival” and the Savings page still give every van its own charger.
+- The tariffs start as example values. Enter the real surcharges of your utility on the Company page (see ElCom).
 - One fixed exchange rate: 0.94 CHF per euro.
 - Charging losses are a fixed 10 %: 90 % of the energy from the grid reaches the battery.
 - Only tonight's part of the plan is carried out. The next day the app plans again with new prices.

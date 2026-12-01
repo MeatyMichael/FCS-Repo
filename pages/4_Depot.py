@@ -4,6 +4,7 @@ Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
 Since 30 Nov 2026 (added with Claude): without a plan, the page can start tonight's plan itself.
+Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says so.
 """
 
 from datetime import timedelta
@@ -12,7 +13,7 @@ import streamlit as st
 
 import grafiken
 from daten import KM_COLUMNS, get_meter, get_vehicle_types
-from depot import changes, events_until, load_kw, soc_at, status_at
+from depot import changes, events_until, load_kw, soc_at, status_at, waits_for_charger
 from ui_helpers import complete_rows, fleet_plan, init_state, start_night, with_types
 
 init_state()
@@ -140,6 +141,8 @@ def live_depot():
         with columns[i % 2].container(border=True):
             status = statuses.get(plan["name"])
             text, colour = LOOK.get(status, ("?", "gray"))
+            if status == "paused" and waits_for_charger(plan, clock):   # another van uses the charger
+                text = "Waits for a free charger"
             soc = soc_at(plan, clock)
             left, right = st.columns([3, 1], vertical_alignment="center")
             left.markdown(f"**{plan['name']}**")

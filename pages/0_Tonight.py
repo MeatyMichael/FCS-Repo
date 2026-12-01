@@ -1,7 +1,7 @@
 """
 Page 0 · Tonight - the start page: tonight in the depot at a glance (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic) on 30 Nov 2026.
+AI notice: Code created with Claude (Anthropic) on 30 Nov 2026 (the charger note on 1 Dec 2026).
 It shows the plan of ui_helpers.fleet_plan() (the same plan as on the Plan page) in a few
 numbers, and starts the night on the Depot page with one button.
 """
@@ -12,7 +12,7 @@ import streamlit as st
 
 import grafiken
 from daten import TZ
-from ui_helpers import company, departure_of, fleet_plan, init_state, night_plans, start_night
+from ui_helpers import charger_note, company, departure_of, fleet_plan, init_state, night_plans, start_night
 
 init_state()
 now = datetime.now(TZ)
@@ -78,6 +78,9 @@ with st.container(border=True):
 
 for r in problems:                             # e.g. "Van 2 cannot reach 60 km before 07:00"
     st.warning(f"{r['name']} {r['error']}")
+note = charger_note(plan)                      # too few chargers, or the vehicles share them
+if note and note[0] == "warning":
+    st.warning(note[1])
 
 # Four tiles, like the widgets of a phone
 m1, m2, m3, m4 = st.columns(4)
@@ -112,3 +115,5 @@ if night["is_forecast"].any():
     caption += (" Some of tonight's hours are planned with forecast prices: the exchange publishes "
                 "tomorrow's prices at about 13:00.")
 st.caption(caption)
+if note and note[0] == "caption":
+    st.caption(note[1])

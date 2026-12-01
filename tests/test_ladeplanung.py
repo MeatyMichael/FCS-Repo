@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 
 from daten import TZ
-from ladeplanung import (battery_curve, charge_on_arrival, plan_fleet, plan_vehicle, sessions,
-                         vehicle_hours, winter_factor, winter_factors)
+from ladeplanung import (battery_curve, charge_on_arrival, charger_use, plan_fleet, plan_together, plan_vehicle,
+                         sessions, vehicle_hours, winter_factor, winter_factors)
 
 
 def test_charges_in_the_cheapest_hours():
@@ -190,3 +190,46 @@ def test_winter_plan_charges_more():
     [winter] = plan_fleet(pd.DataFrame([VAN]), prices, factors=cold)
     assert winter["error"] is None
     assert winter["plan_kwh"].sum() > normal["plan_kwh"].sum()
+
+
+# --- Shared chargers (added 1 Dec 2026) ---
+def test_two_vans_take_turns_on_one_charger():
+    # Both vans need 11 kWh before hour 3. On their own, both would charge in the cheapest
+    # hour (10 Rp.). With one charger, one of them has to take the next cheapest hour (20 Rp.).
+    van = ([1, 1, 1], [(3, 11.0)], 0, 50, 0, 11, 0.0)   # available, trips, e_start, e_max, reserve, kW, e_leave
+    first, second = plan_together([30, 10, 20], [van, van], chargers=1, eta=1)
+    assert first.sum() == pytest.approx(11) and second.sum() == pytest.approx(11)
+    assert list(first / 11 + second / 11) == pytest.approx([0, 1, 1])   # never more than 1 charger
+    assert (first + second) @ [30, 10, 20] == pytest.approx(11 * 10 + 11 * 20)
+
+
+def test_too_few_chargers_is_not_possible():
+    # Two vans need 22 kWh each (2 hours at 11 kW), but there are only 2 hours and 1 charger
+    van = ([1, 1], [(2, 22.0)], 0, 50, 0, 11, 0.0)
+    with pytest.raises(ValueError):
+        plan_together([10, 10], [van, van], chargers=1, eta=1)
+
+
+def test_fleet_shares_the_chargers():
+    hours = plan_hours()
+    prices = pd.DataFrame({"ts": hours, "rp_kwh": [30 if 17 <= h.hour <= 21 else 12 - h.hour % 3 for h in hours],
+                           "is_forecast": [False] * len(hours)})
+    vans = pd.DataFrame([VAN, VAN]).assign(name=["Van 1", "Van 2"])
+    alone = plan_fleet(vans, prices)
+    shared = plan_fleet(vans, prices, chargers=1)
+    assert charger_use(alone).max() > 1.01            # on their own they charge at the same time
+    assert charger_use(shared).max() <= 1.01          # sharing one charger: never more than one
+    for a, s in zip(alone, shared):
+        assert s["error"] is None
+        assert s["plan_kwh"].sum() == pytest.approx(a["plan_kwh"].sum(), abs=0.05)   # the same energy
+    # Sharing can only cost the same or more
+    assert sum(s["plan_chf"] for s in shared) >= sum(a["plan_chf"] for a in alone) - 0.01
+
+
+def test_enough_chargers_change_nothing():
+    hours = plan_hours()
+    prices = pd.DataFrame({"ts": hours, "rp_kwh": [12.0] * len(hours), "is_forecast": [False] * len(hours)})
+    vans = pd.DataFrame([VAN, VAN]).assign(name=["Van 1", "Van 2"])
+    alone = plan_fleet(vans, prices)
+    with_two = plan_fleet(vans, prices, chargers=2)
+    assert [list(r["plan_kwh"]) for r in with_two] == [list(r["plan_kwh"]) for r in alone]

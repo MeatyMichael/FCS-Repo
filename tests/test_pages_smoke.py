@@ -7,7 +7,7 @@ Run them with:  pytest tests/test_pages_smoke.py
 """
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 import pytest
@@ -15,6 +15,7 @@ from streamlit.testing.v1 import AppTest
 
 import BuildDB
 import daten
+import depot
 import ui_helpers
 
 APP = str(Path(__file__).parent.parent / "app.py")
@@ -204,3 +205,44 @@ def test_download_prices(monkeypatch):
     assert ui_helpers.download_prices() == "no internet"
     monkeypatch.setattr(BuildDB, "build_database", lambda: None)  # a download that works
     assert ui_helpers.download_prices() is None
+
+
+# --- Shared chargers, added on 1 Dec 2026 with Claude --------------------------------------
+
+def test_vans_share_the_chargers():
+    """4 sample vans, 2 chargers: the plan says so and never needs more than 2 at once."""
+    at = start_app()
+    at.session_state.chargers = 2
+    at.switch_page("pages/3_Plan.py").run()
+    assert not at.exception, at.exception
+    assert any("4 vehicles share 2 chargers" in c.value for c in at.caption)
+    assert not at.warning
+
+
+def test_depot_never_charges_more_vans_than_chargers():
+    """"Start tonight" with 2 chargers: at no minute of the night do more than 2 vans charge."""
+    at = start_app()
+    at.session_state.chargers = 2
+    at.switch_page("pages/0_Tonight.py").run()
+    button(at, "Start tonight").click().run()
+    assert not at.exception, at.exception
+    plans, now = at.session_state.plans, at.session_state.sim_start
+    for minute in range(24 * 60):
+        statuses = depot.status_at(plans, now + timedelta(minutes=minute))
+        assert list(statuses.values()).count("charging") <= 2
+
+
+def test_too_few_chargers_warns():
+    """Long tours and short nights: 1 charger cannot charge the 4 vans in time, so the pages warn."""
+    at = start_app()
+    fleet = at.session_state.fleet.copy()
+    for i, km in enumerate([120, 120, 160, 50]):     # about twice the km of the sample fleet
+        fleet.loc[i, ["km_mon", "km_tue", "km_wed", "km_thu", "km_fri", "km_sat"]] = km
+    fleet["depot_arrival"], fleet["depot_departure"] = time(22, 0), time(5, 0)   # 7 hours in the depot
+    at.session_state.fleet = fleet
+    at.session_state.chargers = 1
+    at.switch_page("pages/3_Plan.py").run()
+    assert not at.exception, at.exception
+    assert any("1 charger is not enough" in w.value for w in at.warning)
+    at.switch_page("pages/0_Tonight.py").run()
+    assert any("1 charger is not enough" in w.value for w in at.warning)
