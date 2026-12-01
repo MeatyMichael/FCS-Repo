@@ -186,3 +186,11 @@ def test_waiting_for_a_free_charger_is_said():
     assert waits_for_charger(transporter, at(8.5))
     assert changes([transporter], at(7.5), at(8.5)) == ["Transporter waits for a free charger"]
     assert "Transporter waits for a free charger" in [text for _, text in events_until([transporter], at(9))]
+
+
+def test_no_taking_turns_at_night():
+    """At night (02:00 is not between 07:30 and 17:00) every van has its own charger: both start at 02:00."""
+    sessions = share_chargers({"Van 1": [(at(8), 5.5)], "Van 2": [(at(8), 5.5)]},
+                              {"Van 1": 11, "Van 2": 11}, chargers=2, swap_hours=set())
+    assert sessions["Van 1"] == [(at(8), at(8.5), 5.5)]
+    assert sessions["Van 2"] == [(at(8), at(8.5), 5.5)]

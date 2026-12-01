@@ -1,7 +1,8 @@
 """
 Page 0 · Tonight - the start page: tonight in the depot at a glance (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic) on 30 Nov 2026 (the charger note on 1 Dec 2026).
+AI notice: Code created with Claude (Anthropic) on 30 Nov 2026 (the charger note and the first
+sentence for new visitors on 1 Dec 2026).
 It shows the plan of ui_helpers.fleet_plan() (the same plan as on the Plan page) in a few
 numbers, and starts the night on the Depot page with one button.
 """
@@ -20,6 +21,9 @@ profile = company()
 
 st.title("Tonight")
 st.caption(f"{now:%A %d %B}" + (f" · {profile['company_name']}" if profile["company_name"] else ""))
+# One sentence for someone who opens the app for the first time: what VOLT does
+st.markdown("VOLT charges your electric vans in the cheapest hours of the night, and every van is still "
+            "ready for its next tour. This is tonight's plan.")
 
 plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:

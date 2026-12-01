@@ -210,26 +210,42 @@ def test_download_prices(monkeypatch):
 # --- Shared chargers, added on 1 Dec 2026 with Claude --------------------------------------
 
 def test_vans_share_the_chargers():
-    """4 sample vans, 2 chargers: the plan says so and never needs more than 2 at once."""
+    """4 sample vans, 3 chargers: the plan says so and never needs more than 3 at once."""
+    at = start_app()
+    at.session_state.chargers = 3
+    at.switch_page("pages/3_Plan.py").run()
+    assert not at.exception, at.exception
+    assert any("4 vehicles share 3 chargers" in c.value for c in at.caption)
+    assert not at.warning
+
+
+def test_no_moving_of_plugs_at_night():
+    """4 sample vans, 2 chargers: they all need to charge at night, and at night nobody moves
+    the plugs (since 1 Dec 2026), so 2 chargers are not enough and the page says why."""
     at = start_app()
     at.session_state.chargers = 2
     at.switch_page("pages/3_Plan.py").run()
     assert not at.exception, at.exception
-    assert any("4 vehicles share 2 chargers" in c.value for c in at.caption)
-    assert not at.warning
+    assert any("2 chargers are not enough" in w.value and "07:30 and 17:00" in w.value for w in at.warning)
 
 
 def test_depot_never_charges_more_vans_than_chargers():
-    """"Start tonight" with 2 chargers: at no minute of the night do more than 2 vans charge."""
+    """"Start tonight" with 3 chargers: at no minute do more than 3 vans charge, and between
+    17:00 and 07:30 only 3 different vans charge at all (nobody moves a plug at night)."""
     at = start_app()
-    at.session_state.chargers = 2
+    at.session_state.chargers = 3
     at.switch_page("pages/0_Tonight.py").run()
     button(at, "Start tonight").click().run()
     assert not at.exception, at.exception
     plans, now = at.session_state.plans, at.session_state.sim_start
+    at_night = set()
     for minute in range(24 * 60):
-        statuses = depot.status_at(plans, now + timedelta(minutes=minute))
-        assert list(statuses.values()).count("charging") <= 2
+        moment = now + timedelta(minutes=minute)
+        statuses = depot.status_at(plans, moment)
+        assert list(statuses.values()).count("charging") <= 3
+        if not time(7, 30) <= moment.time() < time(17, 0):
+            at_night |= {name for name, status in statuses.items() if status == "charging"}
+    assert len(at_night) <= 3
 
 
 def test_too_few_chargers_warns():

@@ -7,12 +7,14 @@ Run them with:  pytest tests/test_ladeplanung.py
 
 from datetime import datetime, time, timedelta
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from daten import TZ
-from ladeplanung import (battery_curve, charge_on_arrival, charger_use, plan_fleet, plan_together, plan_vehicle,
-                         sessions, vehicle_hours, winter_factor, winter_factors)
+from ladeplanung import (battery_curve, charge_on_arrival, charger_need, charger_use, nights, plan_fleet,
+                         plan_together, plan_vehicle, sessions, swap_hours, vehicle_hours, winter_factor,
+                         winter_factors)
 
 
 def test_charges_in_the_cheapest_hours():
@@ -233,3 +235,73 @@ def test_enough_chargers_change_nothing():
     alone = plan_fleet(vans, prices)
     with_two = plan_fleet(vans, prices, chargers=2)
     assert [list(r["plan_kwh"]) for r in with_two] == [list(r["plan_kwh"]) for r in alone]
+
+
+# --- No moving of plugs at night (added 1 Dec 2026 with Claude) ---
+def test_swap_hours_are_working_hours():
+    day = datetime(2026, 12, 2, tzinfo=TZ)
+    hours = [day + timedelta(hours=h) for h in (3, 7, 8, 16, 17, 23)]
+    assert swap_hours(hours) == [False, False, True, True, False, False]   # 07:00-08:00 is still night until 07:30
+
+
+def test_nights_of_a_vehicle():
+    assert nights([1, 1, 1, 0, 1], [True, False, False, False, False]) == [[1, 2], [4]]
+
+
+def test_no_taking_turns_at_night():
+    # The same two vans as in test_two_vans_take_turns_on_one_charger, but all three hours are
+    # at night: nobody moves the plug, so only one van can charge and the other cannot leave.
+    van = ([1, 1, 1], [(3, 11.0)], 0, 50, 0, 11, 0.0)
+    with pytest.raises(ValueError):
+        plan_together([30, 10, 20], [van, van], chargers=1, eta=1, swap=[False, False, False])
+
+
+def test_taking_turns_only_in_working_hours():
+    # Hours 0 and 1 are night, 2 and 3 working hours. One charger: one van keeps it all night,
+    # the other has to wait for the morning, when somebody can plug it in.
+    van = ([1, 1, 1, 1], [(4, 11.0)], 0, 50, 0, 11, 0.0)
+    prices = [10, 10, 30, 40]
+    first, second = plan_together(prices, [van, van], chargers=1, eta=1, swap=[False, False, True, True])
+    night = sorted([first[:2].sum(), second[:2].sum()])
+    assert night == pytest.approx([0, 11])                                 # only one van charges at night
+    assert (first + second) @ prices == pytest.approx(11 * 10 + 11 * 30)   # the other one at 30 Rp.
+    # Without the rule they would take turns at night, for 10 Rp. both
+    a, b = plan_together(prices, [van, van], chargers=1, eta=1)
+    assert (a + b) @ prices == pytest.approx(2 * 11 * 10)
+
+
+def test_a_van_keeps_its_charger_all_night():
+    # 5.5 kWh at night = the charger is taken for the whole night; in a working hour only half of it
+    need = charger_need(np.array([0, 5.5, 0, 5.5]), [1, 1, 1, 1], 11, [False, False, False, True])
+    assert list(need) == pytest.approx([1, 1, 1, 0.5])
+
+
+# --- The day stop (added 1 Dec 2026 with Claude) ---
+def test_day_stop_splits_the_tour():
+    # Monday: out 07:00-12:00, back in the depot 12:00-13:00, out again 13:00-18:00.
+    # 5 + 5 hours of driving, so each tour gets half of the 70 km (7 kWh each).
+    van = VAN.copy()
+    van["stop_from"], van["stop_until"] = time(12, 0), time(13, 0)
+    hours = plan_hours()
+    available, trips = vehicle_hours(van, hours)
+    assert [leave.strftime("%a %H:%M") for leave, _, _ in trips][:2] == ["Mon 07:00", "Mon 13:00"]
+    assert trips[0][2] == pytest.approx(7) and trips[1][2] == pytest.approx(7)
+    monday_noon = hours.index(datetime(2026, 12, 7, 12, 0, tzinfo=TZ))
+    assert available[monday_noon] == 1                       # it can charge during the stop
+    assert available[monday_noon - 1] == 0 and available[monday_noon + 1] == 0
+
+
+def test_day_stop_makes_a_long_day_possible():
+    # 200 km on Monday need 40 kWh, more than the 31.5 kWh above the reserve. Without a stop
+    # there is no plan; with a stop at noon the van charges at noon and both tours fit.
+    van = VAN.copy()
+    van["km_mon"] = 200
+    hours = plan_hours()
+    prices = pd.DataFrame({"ts": hours, "rp_kwh": [20.0] * len(hours), "is_forecast": [False] * len(hours)})
+    [without] = plan_fleet(pd.DataFrame([van]), prices)
+    assert without["error"] is not None
+    van["stop_from"], van["stop_until"] = time(12, 0), time(13, 0)
+    [with_stop] = plan_fleet(pd.DataFrame([van]), prices)
+    assert with_stop["error"] is None
+    monday_noon = hours.index(datetime(2026, 12, 7, 12, 0, tzinfo=TZ))
+    assert with_stop["plan_kwh"][monday_noon] > 0

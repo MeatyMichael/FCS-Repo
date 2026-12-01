@@ -4,6 +4,7 @@ Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
 Since 30 Nov 2026 (added with Claude): without a plan, the page can start tonight's plan itself.
+Since 1 Dec 2026 (added with Claude): the simulated meter data is folded away, so the night comes first.
 Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says so.
 """
 
@@ -144,10 +145,11 @@ def live_depot():
             if status == "paused" and waits_for_charger(plan, clock):   # another van uses the charger
                 text = "Waits for a free charger"
             soc = soc_at(plan, clock)
-            left, right = st.columns([3, 1], vertical_alignment="center")
+            left, right = st.columns([2, 1], vertical_alignment="center")   # 2:1 leaves room for "55 %"
             left.markdown(f"**{plan['name']}**")
             left.badge(text.format(**plan), color=colour)
-            right.markdown(f"## {soc:.0f} %", text_alignment="right", anchors=False)
+            # \u00a0 = a space that never breaks, so "55 %" stays on one line in a narrow tile (1 Dec 2026)
+            right.markdown(f"## {soc:.0f}\u00a0%", text_alignment="right", anchors=False)
             st.progress(min(1.0, soc / 100))
             if "departure" in plan:   # plans made before this version have no departure
                 st.caption(f"Leaves {plan['departure']:%a %H:%M}")
@@ -171,11 +173,11 @@ def live_depot():
 live_depot()
 
 # Simulated electricity meter (Salman asked for simulated consumption data)
-st.subheader("Depot consumption, last 30 days")
-# A van charges about what its average route uses (Monday to Saturday)
-vans = complete_rows(with_types(st.session_state.fleet, get_vehicle_types()))
-average_kwh = vans[KM_COLUMNS[:6]].mean(axis=1) * vans["consumption_kwh_100km"] / 100
-typical_kwh = dict(zip(vans["name"], average_kwh))
-meter = get_meter({p["name"]: typical_kwh.get(p["name"], 20) for p in plans})
-st.altair_chart(grafiken.consumption_chart(meter), width="stretch")
-st.caption("Simulated meter data (fixed random seed), based on each vehicle's average route.")
+with st.expander("Depot consumption, last 30 days (simulated meter data)", icon=":material/bolt:"):
+    # A van charges about what its average route uses (Monday to Saturday)
+    vans = complete_rows(with_types(st.session_state.fleet, get_vehicle_types()))
+    average_kwh = vans[KM_COLUMNS[:6]].mean(axis=1) * vans["consumption_kwh_100km"] / 100
+    typical_kwh = dict(zip(vans["name"], average_kwh))
+    meter = get_meter({p["name"]: typical_kwh.get(p["name"], 20) for p in plans})
+    st.altair_chart(grafiken.consumption_chart(meter), width="stretch")
+    st.caption("Simulated meter data (fixed random seed), based on each vehicle's average route.")

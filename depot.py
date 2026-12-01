@@ -6,7 +6,7 @@ chargers, but a simulated clock and a status per vehicle.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 share_chargers(), waits_for_charger() and the argument "sessions" of make_plan() added with Claude
-on 1 Dec 2026.
+on 1 Dec 2026 (and the same day: no moving of plugs at night, argument swap_hours).
 Test: `pytest tests/test_depot.py`.
 Bonus (role D, only if time): classes Van and Depot with a tick() method.
 """
@@ -70,7 +70,7 @@ def make_plan(name, blocks, battery_kwh, soc_now,
 
 # --- Taking turns on the chargers (added on 1 Dec 2026, created with Claude) --------------
 
-def share_chargers(blocks_of, power_of, chargers):
+def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
     """The charging sessions of every van when they take turns on too few chargers.
 
     The plan (ladeplanung.plan_together) only says how many kWh each van gets in each
@@ -82,8 +82,13 @@ def share_chargers(blocks_of, power_of, chargers):
         charged in the hour before goes first, a van that charges in the next hour goes
         last, so their sessions go on without a break.
 
+    At night nobody moves the plugs (ladeplanung.SWAP_FROM / SWAP_UNTIL): the plan gives
+    every van that charges at night its own charger, so in an hour that is not in
+    swap_hours each van simply charges from the start of the hour.
+
     blocks_of: van name -> [(hour, kWh), ...]   (from the plan)
     power_of: van name -> charging power in kW
+    swap_hours: the hours in which vans may take turns (None = every hour)
     Returns van name -> [(begin, end, kWh), ...], the sessions for make_plan().
 
     Example (1 charger, 11 kW): Van 1 and Van 2 both get 5.5 kWh at 02:00
@@ -95,6 +100,11 @@ def share_chargers(blocks_of, power_of, chargers):
     for hour in sorted({hour for blocks in blocks_of.values() for hour, _ in blocks}):
         # The share of this hour each van needs a charger for (11 kWh at 11 kW = 1 = the whole hour)
         share = {name: kwh_of[name][hour] / power_of[name] for name in blocks_of if kwh_of[name].get(hour, 0) > 0}
+        if swap_hours is not None and hour not in swap_hours:
+            # Night (added 1 Dec 2026): every van has its own charger and starts at the full hour
+            for name in share:
+                pieces[name].append((hour, hour + min(share[name], 1.0) * one_hour, kwh_of[name][hour]))
+            continue
         whole = [name for name in share if share[name] >= 0.999]
         for name in whole:
             pieces[name].append((hour, hour + one_hour, kwh_of[name][hour]))

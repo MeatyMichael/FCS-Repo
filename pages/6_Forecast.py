@@ -84,7 +84,8 @@ if not database_ready():
             "After that, the app makes a new forecast by itself every day.", icon=":material/info:")
 elif forecasts.empty:
     st.info("No forecasts stored yet. The app makes one by itself every day once the new prices are in "
-            "(this needs LightGBM: `pip install lightgbm`). Two days later the first forecast can be "
+            "(this needs the packages in requirements.txt: `pip install -r requirements.txt`). Two days later "
+            "the first forecast can be "
             "checked here.", icon=":material/info:")
 elif checked.empty:
     first = forecasts["ts"].min()

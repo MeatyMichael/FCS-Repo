@@ -5,7 +5,8 @@ AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
 and only shows the results. Since 30 Nov 2026 (added with Claude): the switch "Winter mode", and the plan
 comes from ui_helpers.fleet_plan(), the same plan as on the Tonight and Depot pages.
-Since 1 Dec 2026 (added with Claude): the vehicles share the chargers (ui_helpers.charger_note()).
+Since 1 Dec 2026 (added with Claude): the vehicles share the chargers (ui_helpers.charger_note()),
+and a first sentence says what the page shows.
 """
 
 from datetime import datetime, time, timedelta
@@ -24,6 +25,8 @@ init_state()
 types = get_vehicle_types()
 
 st.title("Plan")
+st.markdown("When each vehicle charges, from tonight until the end of the plan, and what that saves. "
+            "The two settings below change the plan right away.")
 
 
 def remember_leave_with():
@@ -164,20 +167,20 @@ elif factors is not None:
 for card in cards:
     r = card["r"]
     with st.container(border=True):
-        c1, c2, c3, c4 = st.columns([2, 4, 3, 1], vertical_alignment="center")
+        c1, c2, c3, c4 = st.columns([2, 4, 3, 1.3], vertical_alignment="center")   # 1.3: room for "CHF 12.34"
         c1.markdown(f"**{r['name']}**")
         c1.caption(r["type"])
-        # The charging sessions in words, e.g. "Tonight 01:00–04:00 · ≈ Sun 12:00–14:00"
+        # The charging sessions in words, one per line, e.g. "Tonight 01:00–04:00" and "≈ Sun 12:00–14:00"
         words = []
         for begin, finish, _, forecast in card["sessions"][:3]:
             day = "Tonight" if begin < night_end else f"{begin:%a}"
             words.append(("≈ " if forecast else "") + f"{day} {begin:%H:%M}–{finish:%H:%M}")
         if len(card["sessions"]) > 3:
             words.append(f"+{len(card['sessions']) - 3} more")
-        c2.markdown(" · ".join(words) if words else "No charging needed")
+        c2.markdown("  \n".join(words) if words else "No charging needed")   # one session per line (1 Dec 2026)
         c3.progress(min(1.0, card["soc"] / 100),
                     text=f"{card['soc']:.0f} % when it leaves {card['departure']:%a %H:%M}")
-        c4.markdown(f"**CHF {card['saved']:.2f}**")
+        c4.markdown(f"**CHF\u00a0{card['saved']:.2f}**")   # \u00a0: "CHF 2.93" stays on one line
         c4.caption("saved")
 
 # Where the forecast prices come from: our ML model, or a stand-in while it has not run

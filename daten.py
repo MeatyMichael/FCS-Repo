@@ -10,7 +10,7 @@ Without the prices the app still opens: the fleet and tariff tables are then
 created with BuildDB.py's sample data, and the prices are made up (the
 sidebar says so).
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic). The day stop columns added with Claude on 1 Dec 2026.
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
@@ -48,6 +48,10 @@ EUR_CHF = BuildDB.EUR_TO_CHF
 # schedule: weekday 0 = Monday ... 6 = Sunday
 KM_COLUMNS = ["km_mon", "km_tue", "km_wed", "km_thu", "km_fri", "km_sat", "km_sun"]
 
+# The day stop (added 1 Dec 2026 with Claude): a vehicle can come back to the depot during
+# the day and leave again, e.g. 12:00-13:00. Both columns empty = no day stop.
+STOP_COLUMNS = ["stop_from", "stop_until"]
+
 
 # ---------------------------------------------------------------------------
 # 1. Connection
@@ -61,8 +65,21 @@ def _connect():
     """
     connection = sqlite3.connect(DATABASE)
     BuildDB.create_app_tables(connection)
+    _add_stop_columns(connection)
     connection.commit()
     return connection
+
+
+def _add_stop_columns(connection):
+    """Add the two day stop columns to the table vehicles if they are missing (1 Dec 2026).
+
+    BuildDB.py creates the table without them, and older databases do not have them
+    either. ALTER TABLE adds an empty column; NULL means "no day stop".
+    """
+    have = [row[1] for row in connection.execute("PRAGMA table_info(vehicles)")]   # row[1] = column name
+    for column in STOP_COLUMNS:
+        if column not in have:
+            connection.execute(f"ALTER TABLE vehicles ADD COLUMN {column} TEXT")
 
 
 def get_setting(key, default):
@@ -147,11 +164,12 @@ def get_fleet():
     """One row per van: its data, the name of its type and its km per weekday.
 
     Columns: vehicle_id, name, type, depot_arrival, depot_departure (as times),
-    battery_percent, min_reserve_percent, km_mon ... km_sun
+    stop_from, stop_until (the day stop as times, or None), battery_percent,
+    min_reserve_percent, km_mon ... km_sun
     """
     connection = _connect()
     vans = pd.read_sql("""SELECT f.vehicle_id, f.name, t.name AS type,
-                                 f.depot_arrival, f.depot_departure,
+                                 f.depot_arrival, f.depot_departure, f.stop_from, f.stop_until,
                                  f.battery_percent, f.min_reserve_percent
                           FROM vehicles f JOIN vehicle_types t ON t.type_id = f.type_id
                           ORDER BY f.vehicle_id""", connection)
@@ -169,7 +187,16 @@ def get_fleet():
     # "18:00" (text in the database) -> a time, which the table editor needs
     for column in ["depot_arrival", "depot_departure"]:
         fleet[column] = pd.to_datetime(fleet[column], format="%H:%M").dt.time
+    for column in STOP_COLUMNS:   # empty = no day stop (None)
+        fleet[column] = pd.Series([None if pd.isna(text) or text == "" else
+                                   datetime.strptime(text, "%H:%M").time() for text in fleet[column]],
+                                  index=fleet.index, dtype=object)
     return fleet
+
+
+def _time_text(value):
+    """time(12, 0) -> "12:00"; an empty cell (None or NaN) -> None, stored as NULL."""
+    return None if value is None or pd.isna(value) else value.strftime("%H:%M")
 
 
 def save_fleet(fleet, types):
@@ -187,11 +214,12 @@ def save_fleet(fleet, types):
     for _, van in fleet.iterrows():
         van_id = None if pd.isna(van["vehicle_id"]) else int(van["vehicle_id"])
         cursor.execute("""INSERT INTO vehicles (vehicle_id, name, type_id, depot_arrival,
-                          depot_departure, battery_percent, min_reserve_percent)
-                          VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                          depot_departure, battery_percent, min_reserve_percent, stop_from, stop_until)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                        (van_id, van["name"], int(type_id_of[van["type"]]),
                         van["depot_arrival"].strftime("%H:%M"), van["depot_departure"].strftime("%H:%M"),
-                        float(van["battery_percent"]), float(van["min_reserve_percent"])))
+                        float(van["battery_percent"]), float(van["min_reserve_percent"]),
+                        _time_text(van.get("stop_from")), _time_text(van.get("stop_until"))))
         van_id = cursor.lastrowid  # the number SQLite gave the van (new or kept)
         for day, column in enumerate(KM_COLUMNS):
             cursor.execute("INSERT INTO schedule VALUES (?, ?, ?)", (van_id, day, float(van[column])))

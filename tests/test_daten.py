@@ -125,3 +125,25 @@ def test_ml_forecast_fills_the_hours_after_the_real_prices():
     assert list(prices["market_rp"]) == [10.0, 11.0, 12.5]
     assert list(prices["is_forecast"]) == [False, False, True]
     assert daten.ml_forecast_until() == pd.Timestamp("2026-12-01 12:00", tz="UTC")
+
+
+def test_day_stop_is_saved():
+    """The day stop (1 Dec 2026): empty for the sample vans, and it comes back after saving."""
+    from datetime import time
+    fleet = daten.get_fleet()
+    assert fleet["stop_from"].isna().all() and fleet["stop_until"].isna().all()
+    fleet.loc[0, "stop_from"], fleet.loc[0, "stop_until"] = time(12, 0), time(13, 30)
+    daten.save_fleet(fleet, daten.get_vehicle_types())
+    again = daten.get_fleet()
+    assert again.loc[0, "stop_from"] == time(12, 0) and again.loc[0, "stop_until"] == time(13, 30)
+    assert again.loc[1, "stop_from"] is None
+
+
+def test_old_database_gets_the_day_stop_columns():
+    """A database from before 1 Dec 2026 has no day stop columns: daten.py adds them."""
+    connection = sqlite3.connect(daten.DATABASE)
+    daten.BuildDB.create_app_tables(connection)       # the table vehicles as BuildDB.py makes it
+    connection.commit()
+    connection.close()
+    fleet = daten.get_fleet()
+    assert "stop_from" in fleet and fleet["stop_until"].isna().all()

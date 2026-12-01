@@ -225,3 +225,38 @@ def test_chosen_tariff_cannot_be_deleted():
 
 def test_keep_at_least_one_tariff():
     assert check_tariffs(tariffs().iloc[0:0], 2) == ["Keep at least one tariff."]
+
+
+# --- The day stop (rule 7, added 1 Dec 2026 with Claude) ---
+def test_day_stop_is_fine():
+    fleet = good_fleet()
+    fleet["stop_from"] = [time(12, 0), None, None]
+    fleet["stop_until"] = [time(13, 0), None, None]
+    assert check_fleet(fleet, vehicle_types()) == []
+
+
+def test_day_stop_needs_both_times():
+    fleet = good_fleet()
+    fleet["stop_from"] = [time(12, 0), None, None]
+    fleet["stop_until"] = [None, None, None]
+    errors = check_fleet(fleet, vehicle_types())
+    assert len(errors) == 1 and "Van 1" in errors[0] and "both times" in errors[0]
+
+
+def test_day_stop_must_be_between_leaving_and_coming_back():
+    fleet = good_fleet()
+    fleet["stop_from"] = [time(19, 0), None, None]    # Van 1 is already back at 18:00
+    fleet["stop_until"] = [time(20, 0), None, None]
+    errors = check_fleet(fleet, vehicle_types())
+    assert len(errors) == 1 and "Van 1" in errors[0] and "between leaving (07:00)" in errors[0]
+
+
+def test_day_stop_lets_a_longer_day_fit():
+    # Van 1: 45 kWh, 30 % reserve -> 31.5 kWh usable = 157 km. 200 km do not fit into one tour,
+    # but with a stop 12:00-13:00 the day is two tours of 5 hours, 100 km each.
+    fleet = good_fleet()
+    fleet.loc[0, "km_mon"] = 200
+    assert any("Van 1" in e for e in check_fleet(fleet, vehicle_types()))
+    fleet["stop_from"] = [time(12, 0), None, None]
+    fleet["stop_until"] = [time(13, 0), None, None]
+    assert check_fleet(fleet, vehicle_types()) == []
