@@ -9,7 +9,12 @@ Added with Claude on 30 Nov 2026: the start page "Tonight" and the button that d
 Changed with Claude on 1 Dec 2026: the sidebar shows small dropdown buttons, one for each of the three menu
 groups and one for the data and sources, and at the bottom the company and the tariff (team feedback: a
 visitor did not know where to start, and the sidebar showed too much).
+Changed with Claude on 1 Dec 2026 (Cosmo: the app took really long to load because it fetched the
+electricity prices first): the price update and the forecast run in the background, so the page appears
+at once with the data the database already has, and is drawn again by itself when the new prices are in.
 """
+import threading
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import streamlit as st
@@ -73,16 +78,58 @@ with st.sidebar:
 # Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours
 # (a few seconds) and tries at most every 30 minutes. The very first download (a few minutes) is done by hand with
 # `python BuildDB.py`, so the app never hangs on the first start.
-notice = None    # what the price update reports, e.g. "not published yet" (shown under "Data and sources")
-problem = None   # why the newest price forecast is missing (shown under "Data and sources")
-if database_ready():
-    with st.spinner("checking for new electricity prices..."):
-        notice = BuildDB.update_if_needed()
-    # Then the price forecast for the two days after that: the app runs ml_model.py by
-    # itself once a day, as soon as the new prices are in (modell.py, section 3)
+# Since 1 Dec 2026 (with Claude) this runs in a background thread: a second worker that runs at the same time
+# as the page, so the page does not have to wait for the download (it took long before).
+
+
+@st.cache_resource
+def background_update():
+    """One record for the whole app, the same for every visitor: the update that runs in the background."""
+    return {"thread": None, "started": None, "notice": None}
+
+
+def update_data(record):
+    """Runs in the background thread (no st.* commands here, only the database).
+
+    First the new prices (BuildDB.py), then the price forecast for the two days after
+    that: ml_model.py runs once a day, as soon as the new prices are in (modell.py, section 3).
+    """
+    notice = BuildDB.update_if_needed()
+    if notice and " for url" in notice:   # an error from the internet: without its long web address
+        notice = notice.split(" for url")[0] + "). Using the last known data."
+    record["notice"] = notice
     if modell.forecast_due():
-        with st.spinner("Updating the price forecast for the next days (once a day, can take a minute) ..."):
-            modell.update_forecast()
+        modell.update_forecast()
+
+
+@st.fragment(run_every=3)
+def wait_for_update(thread):
+    """While the update runs: a small note in the sidebar, checked every 3 seconds.
+
+    When the thread is done, the whole app runs again, so the page shows the new prices.
+    """
+    if not thread.is_alive():
+        st.rerun(scope="app")
+    st.caption(":material/sync: Getting the newest prices in the background ...")
+
+
+notice = None     # what the price update reports, e.g. "not published yet" (shown under "Data and sources")
+problem = None    # why the newest price forecast is missing (shown under "Data and sources")
+updating = None   # the background thread while it runs
+if database_ready():
+    record = background_update()
+    running = record["thread"] is not None and record["thread"].is_alive()
+    # New prices are missing, and the last try is at least 30 minutes ago (like BuildDB.RETRY_INTERVAL_MIN)
+    prices_due = not BuildDB.is_up_to_date() and (
+        record["started"] is None or datetime.now() - record["started"] >= timedelta(minutes=30))
+    if not running and (prices_due or modell.forecast_due()):
+        record["started"] = datetime.now()
+        # daemon=True: the thread stops when the app is closed
+        record["thread"] = threading.Thread(target=update_data, args=(record,), daemon=True)
+        record["thread"].start()
+    if record["thread"] is not None and record["thread"].is_alive():
+        updating = record["thread"]
+    notice = record["notice"]
     problem = modell.forecast_problem()
 
 init_state()
@@ -104,7 +151,7 @@ with st.sidebar:
         # Since 1 Dec 2026 (with Claude): the data status, the sources and the theme hint fold into
         # one small dropdown button. The clock icon shows that the prices or the
         # forecast are not up to date, the tick that everything is.
-        icon = ":material/schedule:" if notice or problem else ":material/check_circle:"
+        icon = ":material/schedule:" if notice or problem or updating else ":material/check_circle:"
         with st.popover("Data and sources", icon=icon, type="tertiary"):
             st.caption(data_source())   # "Real prices until Fri 27 Nov 23:00."
             if notice:
@@ -114,6 +161,8 @@ with st.sidebar:
                 st.caption(f"{text} {reason}")
             st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
             st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")
+        if updating:
+            wait_for_update(updating)
     else:
         st.warning(data_source())   # no prices yet: say so clearly
         # Without prices the app never updates by itself (see above), e.g. on Streamlit Cloud

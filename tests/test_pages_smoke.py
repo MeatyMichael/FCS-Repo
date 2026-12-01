@@ -10,6 +10,7 @@ import sqlite3
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -50,7 +51,7 @@ def test_plan_then_depot():
     """Make a plan, send it to the depot, and press "+1 hour" a few times."""
     at = start_app()
     at.switch_page("pages/3_Plan.py").run()
-    button(at, "Simulate tonight").click().run()
+    button(at, "Start tonight").click().run()
     assert at.session_state.plans, "no plans were sent"
     at.switch_page("pages/4_Depot.py").run()
     start = at.session_state.clock
@@ -64,7 +65,7 @@ def test_play_and_pause():
     """"Play the night" moves the clock by itself, "Pause" stops it."""
     at = start_app()
     at.switch_page("pages/3_Plan.py").run()
-    button(at, "Simulate tonight").click().run()
+    button(at, "Start tonight").click().run()
     at.switch_page("pages/4_Depot.py").run()
     start = at.session_state.clock
     button(at, "Play the night").click().run()
@@ -80,7 +81,7 @@ def test_plan_page_shows_the_key_figures():
     at = start_app()
     at.switch_page("pages/3_Plan.py").run()
     assert any(m.value.startswith("# Saves CHF") for m in at.markdown)
-    assert [m.label for m in at.metric] == ["Price now (Rp./kWh)", "Our plan", "Charging on arrival", "Saved"]
+    assert [m.label for m in at.metric] == ["Price now (Rp./kWh)", "Our plan (CHF)", "On arrival (CHF)", "Saved"]
     table = at.dataframe[0].value
     # The plan is never more expensive than charging on arrival
     assert (table["Plan (CHF)"] <= table["On arrival (CHF)"] + 0.005).all()
@@ -114,7 +115,7 @@ def test_savings_page():
     assert any(m.value.startswith("# Saved CHF") for m in at.markdown)
     # Tests run without BuildDB.py's prices, so the page must say they are made up
     assert any("real saving" in w.value for w in at.warning)
-    at.button_group[0].set_value("Last 4 weeks").run()
+    at.button_group[0].set_value("4 weeks").run()
     assert not at.exception, at.exception
 
 
@@ -152,15 +153,45 @@ def test_winter_mode():
 
 
 def test_tonight_is_the_start_page():
-    """The app opens on Tonight, with the same saving as the Plan page."""
+    """The app opens on Tonight: what charging tonight costs and saves, one card per vehicle, and the
+    saving of the whole plan, the same as on the Plan page (rebuilt 1 Dec 2026)."""
     at = start_app()
     assert not at.exception, at.exception
     assert at.title[0].value == "Tonight"
-    saving = [m.value for m in at.markdown if m.value.startswith("# Saves CHF")]
-    assert saving
-    assert [m.label for m in at.metric][:3] == ["Cheapest hour tonight", "First vehicle leaves", "Charged tonight"]
+    assert any(m.value.startswith("### Charging tonight costs CHF") for m in at.markdown)
+    labels = [m.label for m in at.metric]
+    assert labels[:2] == ["Saved tonight", "kWh tonight"]
+    assert "Cheapest hour tonight" in labels                     # folded into "More about tonight"
+    vans = at.session_state.fleet.dropna(subset=["name"])
+    assert len([box for box in at.number_input if box.key.startswith("battery ")]) == len(vans)
+    captions = " ".join(c.value for c in at.caption)
     at.switch_page("pages/3_Plan.py").run()
-    assert saving[0] in [m.value for m in at.markdown]
+    whole_plan = [m.value for m in at.markdown if m.value.startswith("# Saves CHF")][0]   # "# Saves CHF 9.41"
+    assert f"the whole plan saves {whole_plan.removeprefix('# Saves ')}" in captions
+
+
+def test_battery_on_the_tonight_page():
+    """A full battery typed in on a card: the van needs less tonight, and it is saved for next time."""
+    at = start_app()
+    name = at.session_state.fleet["name"].iloc[0]
+    before = at.metric[1].value                                  # "kWh tonight", e.g. "92"
+    at.number_input(key=f"battery {name}").set_value(100).run()
+    assert not at.exception, at.exception
+    assert float(at.metric[1].value) < float(before)
+    assert at.session_state.fleet["battery_percent"].iloc[0] == 100
+    assert daten.get_fleet()["battery_percent"].iloc[0] == 100
+
+
+def test_big_fleet_gets_a_list():
+    """With more than 6 vehicles the Tonight page shows a list instead of one card per vehicle."""
+    at = start_app()
+    fleet = at.session_state.fleet
+    copies = [fleet.assign(name=fleet["name"] + f" ({n})", vehicle_id=None) for n in range(2)]
+    at.session_state.fleet = pd.concat([fleet] + copies, ignore_index=True)   # 12 vehicles
+    at.run()
+    assert not at.exception, at.exception
+    assert at.button_group[0].value.endswith("List")
+    assert not [box for box in at.number_input if box.key.startswith("battery ")]
 
 
 def test_start_tonight_opens_the_depot():
@@ -172,11 +203,11 @@ def test_start_tonight_opens_the_depot():
     assert at.title[0].value == "Depot"
 
 
-def test_simulate_tonight_opens_the_depot():
+def test_start_tonight_on_the_plan_page():
     """The button on the Plan page also opens the Depot page right away."""
     at = start_app()
     at.switch_page("pages/3_Plan.py").run()
-    button(at, "Simulate tonight").click().run()
+    button(at, "Start tonight").click().run()
     assert not at.exception, at.exception
     assert at.title[0].value == "Depot"
 
@@ -185,10 +216,12 @@ def test_depot_starts_the_night_itself():
     """Without a plan, the Depot page has its own button to start tonight."""
     at = start_app()
     at.switch_page("pages/4_Depot.py").run()
-    button(at, "Start tonight's plan").click().run()
+    button(at, "Start tonight").click().run()
     assert not at.exception, at.exception
     assert at.session_state.plans
     assert any(b.label == "Play the night" for b in at.button)
+    # The night starts when the first van is back: the others are still on the road (1 Dec 2026)
+    assert any("on the road]" in m.value for m in at.markdown)
 
 
 def test_download_button_without_prices():

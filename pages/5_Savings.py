@@ -8,6 +8,7 @@ moment each van is plugged in, once with the linear program in ladeplanung.py
 (the same as on the Plan page). The charts are built here with Altair.
 Since 30 Nov 2026 (added with Claude): with winter mode on, cold days need more energy
 (measured temperatures from the table weather).
+Changed with Claude on 1 Dec 2026: shorter names for the periods, so they fit in one row on a phone.
 """
 
 from datetime import datetime, time, timedelta
@@ -40,8 +41,8 @@ if vans.empty:
     st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/local_shipping:")
     st.stop()
 
-PERIODS = {"Last 4 weeks": 28, "Last 3 months": 91, "Last 12 months": 364}
-period = st.segmented_control("Period", list(PERIODS), default="Last 12 months", required=True,
+PERIODS = {"4 weeks": 28, "3 months": 91, "12 months": 364}   # short names: one row on a phone too
+period = st.segmented_control("Period", list(PERIODS), default="12 months", required=True,
                               label_visibility="collapsed")
 days = PERIODS[period]
 last_night = datetime.now(TZ).date() - timedelta(days=1)   # the last night that is over
@@ -120,7 +121,7 @@ whole_year = days >= 364
 with st.container(border=True):
     prices_text = "real exchange prices" if real_prices else "made-up prices"
     winter_text = ", winter mode on (Plan page)" if st.session_state.winter_mode else ""
-    st.caption(f"{period}, {len(vans)} vans, {prices_text} + your tariff{winter_text}")
+    st.caption(f"Last {period}, {len(vans)} vans, {prices_text} + your tariff{winter_text}")
     st.markdown(f"# Saved CHF {saved:,.0f}")
     if bill > 0:
         year_text = (f"That is about **CHF {per_van_year:,.0f} per van and year**." if whole_year else
@@ -160,7 +161,7 @@ heatmap = alt.Chart(week).mark_rect(cornerRadius=3).encode(
              alt.Tooltip("rp_kwh:Q", title="Average Rp./kWh", format=".1f")],
 ).properties(height=250)
 st.altair_chart(heatmap, width="stretch")
-st.caption(f"Average price per hour and weekday, {period.lower()}. The evening, when vans come "
+st.caption(f"Average price per hour and weekday, last {period}. The evening, when vans come "
            "back, is the most expensive time of the day; the night is cheaper.")
 
 # --- 4. The same for a bigger depot -----------------------------------------------------
@@ -170,7 +171,7 @@ size = st.slider("Vans in the depot", min_value=1, max_value=200, value=40,
 st.markdown(f"With **{size} vans**, the plan would save about **CHF {per_van_year * size:,.0f} per year**.")
 st.caption("For example a parcel depot with 40 electric vans. "
            + ("Based on the last 12 months." if whole_year else
-              f"Based on the {period.lower()}; prices change with the seasons, so 12 months are more exact."))
+              f"Based on the last {period}; prices change with the seasons, so 12 months are more exact."))
 
 # --- 5. How it is calculated, folded away -------------------------------------------------
 with st.expander("How this is calculated"):

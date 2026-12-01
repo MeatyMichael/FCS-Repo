@@ -6,7 +6,9 @@ The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
 and only shows the results. Since 30 Nov 2026 (added with Claude): the switch "Winter mode", and the plan
 comes from ui_helpers.fleet_plan(), the same plan as on the Tonight and Depot pages.
 Since 1 Dec 2026 (added with Claude): the vehicles share the chargers (ui_helpers.charger_note()),
-and a first sentence says what the page shows.
+and a first sentence says what the page shows. Later on 1 Dec 2026 (changed with Claude): the units of
+the key figures are in their labels, so "CHF 42.48" is no longer cut off, and the button that opens the
+Depot page is called "Start tonight", like on the Tonight page.
 """
 
 from datetime import datetime, time, timedelta
@@ -149,8 +151,9 @@ with st.container(border=True):
                 f"in the nights after that **{table['Later nights (kWh)'].sum():.0f} kWh**.")
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Price now (Rp./kWh)", f"{price_now:.1f}", help="Exchange price plus your tariff, this hour.")
-    m2.metric("Our plan", f"CHF {plan_total:.2f}")
-    m3.metric("Charging on arrival", f"CHF {arrival_total:.2f}")
+    m2.metric("Our plan (CHF)", f"{plan_total:.2f}")
+    m3.metric("On arrival (CHF)", f"{arrival_total:.2f}",
+              help="What the same vehicles would pay if each one charged the moment it is plugged in.")
     m4.metric("Saved", f"{(arrival_total - plan_total) / arrival_total:.0%}" if arrival_total > 0 else "–")
 
 # Winter mode in one sentence: the temperature on the road on each day with tours
@@ -233,7 +236,7 @@ b1, b2, _ = st.columns([1, 1.3, 2])
 b2.download_button("Download plan (CSV)", data=pd.DataFrame(csv_rows).to_csv(index=False),
                    file_name=f"charging-plan-{start:%Y-%m-%d}.csv", mime="text/csv",
                    icon=":material/download:", on_click="ignore", width="stretch")
-if b1.button("Simulate tonight", type="primary", width="stretch"):
+if b1.button("Start tonight", type="primary", icon=":material/play_arrow:", width="stretch"):
     # Tonight's part goes to the Depot page, the whole plan into the table charging_plan
     # (ui_helpers.start_night), and the app opens the Depot page right away
     start_night(plan)

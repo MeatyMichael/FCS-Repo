@@ -38,7 +38,7 @@ def test_add_a_van():
     assert len(get_fleet()) == before          # not saved until "Save changes"
     # The Plan page already plans the new van (it has no number in the database yet)
     at.switch_page("pages/3_Plan.py").run()
-    [b for b in at.button if b.label == "Simulate tonight"][0].click().run()
+    [b for b in at.button if b.label == "Start tonight"][0].click().run()
     assert not at.exception, at.exception
 
 
