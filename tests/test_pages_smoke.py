@@ -352,3 +352,22 @@ def test_menu_keeps_every_page():
                      "Company", "About"]
     assert [c.value for c in at.sidebar.caption][:3] == ["Operations", "Insights", "Settings"]
     assert any(r.key == "tariff_id" for r in at.sidebar.radio)
+
+
+def switch_page_script():
+    """A tiny app with only the switch (AppTest cannot click widgets of app.py's sidebar after the first run)."""
+    import design
+    design.dark_mode_switch(["", "Plan"])
+
+
+def test_dark_mode_switch():
+    """The switch "Dark mode" (Settings in the sidebar) saves the choice in the browser and loads the page again."""
+    at = start_app()
+    assert [t.label for t in at.sidebar.toggle] == ["Dark mode"]
+    at = AppTest.from_function(switch_page_script).run()
+    assert at.toggle[0].value is False                 # tests run in light mode
+    assert not at.get("html")                          # nothing to do while the switch is not touched
+    at.toggle[0].set_value(True).run()
+    assert not at.exception, at.exception
+    script = at.get("html")[0].proto.body
+    assert "stActiveTheme-" in script and '"Dark"' in script and "location.reload()" in script
