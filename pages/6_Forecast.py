@@ -6,6 +6,10 @@ The forecast itself comes from ml_model.py (C), which stores it in the table
 predictions. modell.py measures how good it is: the test from the notebook
 02_ml_model.ipynb, and a live check of the stored forecasts against the real
 prices once the exchange has published them.
+Changed with Claude on 1 Dec 2026: the answer as one sentence in the same box as on the other pages
+(ui_helpers.answer_box), and a badge at the top right that says how far the newest forecast reaches.
+Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): page header, four key figure cards instead of
+the answer box, and the charts in white cards (design.py).
 """
 
 import pandas as pd
@@ -14,38 +18,50 @@ import streamlit as st
 import grafiken
 import modell
 from daten import database_ready, get_forecast_history, ml_forecast_until
+from design import badge, card, kpi_row, page_header, section
 from ui_helpers import complete_rows, init_state
 
 init_state()  # so the page also works when it is opened directly
 
 HORIZON_NAMES = {"D+2": "The day after tomorrow", "D+3": "The day after that"}
 
-st.title("Forecast")
+until = ml_forecast_until()   # the end of the newest stored forecast, None if there is none
 # The question of this page in one sentence
-st.markdown("The exchange publishes prices only until tomorrow night. For the two days after that, "
-            "the Plan page uses our own forecast (a LightGBM model, `ml_model.py`). "
-            "How close does it get to the real price?")
+page_header("Forecast",
+            subtitle="The exchange publishes prices only until tomorrow night. For the two days after that, "
+                     "the Plan page uses our own forecast (a LightGBM model, `ml_model.py`). "
+                     "How close does it get to the real price?",
+            status=badge(f"Newest forecast until {until:%a %H:%M}", "good", "check") if until is not None
+            else badge("No forecast stored yet", "warn", "schedule"))
 
 # --- 1. The answer first: the test on days the model had never seen ------------------
 holdout = modell.notebook_results("Hold-out")
 ours = holdout[holdout["model"] == "LightGBM"].set_index("horizon")
 d2, d3 = ours.loc["D+2"], ours.loc["D+3"]
-with st.container(border=True):
-    st.caption(f"Test on days the model had never seen ({modell.PERIODS['Hold-out']}), in the hours the vans charge")
-    st.markdown(f"# Off by {d2['mae']:.1f} Rp./kWh")
-    st.markdown(f"On average, the forecast for the day after tomorrow misses the real price by "
-                f"**{d2['mae']:.2f} Rp./kWh**, about 9% of the price. That is **{d2['improvement']:.0%} closer** "
-                f"than simply copying tomorrow's prices. For the day after that it misses by "
-                f"{d3['mae']:.2f} Rp./kWh, {d3['improvement']:.0%} closer than the prices of last week.")
+kpi_row([
+    # Plain grey notes (no coloured pill): these sentences are too long for a pill
+    dict(label="Error, day after tomorrow", value=f"{d2['mae']:.1f} Rp.",
+         note=f"per kWh, {d2['improvement']:.0%} closer than copying tomorrow's prices",
+         help="Average difference between our forecast and the real price, per kWh, in the hours the vans charge."),
+    dict(label="Error, the day after", value=f"{d3['mae']:.1f} Rp.",
+         note=f"per kWh, {d3['improvement']:.0%} closer than last week's prices"),
+    dict(label="Days it wins", value=f"{d2['days_better']:.0%}", note="of the test days (day after tomorrow)",
+         help="Share of the test days on which the forecast for the day after tomorrow was closer than the "
+              "better of the two simple rules."),
+    dict(label="Newest forecast", value=f"{until:%a %H:%M}" if until is not None else "None yet",
+         note="Used by the Plan page (≈)" if until is not None else "Made every day after 13:00"),
+])
+st.caption(f"Test on days the model had never seen ({modell.PERIODS['Hold-out']}), in the hours the vans charge.")
 
 # --- 2. The notebook test: all five models side by side ----------------------------
-st.subheader("Tested on 1½ years of past days")
+section("Tested on 1½ years of past days")
 period = st.segmented_control("Period", list(modell.PERIODS), default="Hold-out", required=True,
                               label_visibility="collapsed")
 results = modell.notebook_results(period)
 lightgbm = results[results["model"] == "LightGBM"].set_index("horizon")
 
-c1, c2, c3 = st.columns(3)
+test_card = card("notebook-test")
+c1, c2, c3 = test_card.columns(3)
 for column, horizon in [(c1, "D+2"), (c2, "D+3")]:
     row = lightgbm.loc[horizon]
     column.metric(f"{HORIZON_NAMES[horizon]} ({horizon})", f"{row['mae']:.2f} Rp./kWh",
@@ -57,10 +73,10 @@ c3.metric("Days on which LightGBM wins",
           help="Share of the days on which LightGBM was closer than the better simple rule "
                "(day after tomorrow / the day after that). Above 50 % means it wins on most days, "
                "not only thanks to a few lucky ones.")
-st.altair_chart(grafiken.forecast_errors(results), width="stretch")
-st.caption(f"{period}: {modell.PERIODS[period]}. Charging hours = from the earliest arrival to the latest "
-           "departure of the sample fleet, plus days on which a van does not drive. "
-           "Source: 02_ml_model.ipynb, cell “Development vs. hold-out”.")
+test_card.altair_chart(grafiken.forecast_errors(results), width="stretch")
+test_card.caption(f"{period}: {modell.PERIODS[period]}. Charging hours = from the earliest arrival to the latest "
+                  "departure of the sample fleet, plus days on which a van does not drive. "
+                  "Source: 02_ml_model.ipynb, cell “Development vs. hold-out”.")
 with st.expander("What the five models are"):
     st.table({"Model": list(modell.MODEL_TEXT), "What it does": list(modell.MODEL_TEXT.values())})
 
@@ -73,9 +89,8 @@ def load_history():
     return get_forecast_history()
 
 
-st.subheader("Live check")
-st.markdown("Every day, the app runs `ml_model.py` and stores a new forecast. Once the exchange has published the real "
-            "prices of those days, the app compares the two.")
+section("Live check", "Every day, the app runs `ml_model.py` and stores a new forecast. Once the exchange has "
+                      "published the real prices of those days, the app compares the two.")
 forecasts, actual = load_history()
 checked = modell.check_forecasts(forecasts, actual)
 
@@ -117,13 +132,13 @@ else:
                                    format_func=lambda h: f"{HORIZON_NAMES[h]} ({h})")
     shown = checked[checked["horizon"] == horizon]
     shown = shown[shown["ts"] > shown["ts"].max() - pd.Timedelta(days=14)]
-    st.altair_chart(grafiken.actual_vs_predicted(shown), width="stretch")
+    with card("live-check"):
+        st.altair_chart(grafiken.actual_vs_predicted(shown), width="stretch")
     st.caption("Exchange price without your tariff, in Rp./kWh. A few days are not enough for a fair "
                "comparison: the notebook test above covers 1½ years.")
 
 # --- 4. Where the forecast is used --------------------------------------------------
-st.subheader("Where the app uses it")
-until = ml_forecast_until()
+section("Where the app uses it")
 if until is not None:
     st.markdown(f"The newest forecast reaches until **{until:%a %d %b %H:00}**. The Plan page uses it for "
                 "the hours after the published prices and marks them with ≈.")

@@ -29,8 +29,8 @@ def test_save_company():
     assert not at.exception, at.exception
     assert any(s.value.startswith("Saved") for s in at.success)
     again = AppTest.from_file(APP, default_timeout=60).run()   # open the app again
-    # since 1 Dec 2026 the name is the button at the bottom of the sidebar that opens the Company page
-    assert any(b.label == "Muster Transport AG" for b in again.sidebar.button)
+    # since the redesign (1 Dec 2026) the name is the menu link to the Company page
+    assert any(link.label == "Muster Transport AG" for link in again.sidebar.get("page_link"))
 
 
 def test_company_needs_a_name():

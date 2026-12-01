@@ -9,7 +9,11 @@ Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions, type_ren
 fleet_plan, departure_of, night_plans, start_night and download_prices.
 Added with Claude on 1 Dec 2026: charger_note (the plan shares the chargers), and night_plans()
 shares out the minutes of every hour with depot.share_chargers() (vans only change chargers 07:30-17:00).
-Added with Claude on 1 Dec 2026 (later): set_battery() for the battery boxes on the Tonight page.
+Added with Claude on 1 Dec 2026 (later): set_battery() for the battery boxes on the Tonight page, and
+answer_box() and data_badges(), so every page shows its answer and the state of the prices the same way.
+Changed with Claude on 1 Dec 2026 (Cosmo's design brief): answer_box() and card_header() are replaced by the
+page header, key figure cards and cards of design.py; data_badges() stays and uses design.badge().
+Later on 1 Dec 2026 (with Claude): tonight_overview(), the numbers of tonight for the Tonight and the Home page.
 """
 
 from datetime import datetime, time, timedelta
@@ -21,10 +25,12 @@ import streamlit as st
 
 import BuildDB
 from checks import check_fleet
-from daten import (KM_COLUMNS, STOP_COLUMNS, TZ, get_fleet, get_prices, get_setting, get_tariffs,
-                   get_temperatures, get_vehicle_types, save_battery, save_charging_plan)
+from design import badge
+from daten import (KM_COLUMNS, STOP_COLUMNS, TZ, database_ready, get_fleet, get_prices, get_setting, get_tariffs,
+                   get_temperatures, get_vehicle_types, ml_forecast_until, published_until, save_battery,
+                   save_charging_plan)
 from depot import make_plan, share_chargers
-from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, swap_hours, winter_factors
+from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, sessions, swap_hours, winter_factors
 
 # The choices of "Vans leave with" on the Plan page: 0 = just the next tour plus the
 # reserve (the rule of the linear program), or at least 50 %, 60 %, ..., 100 %
@@ -146,6 +152,59 @@ def departure_of(result, plan):
     return plan["end"], len(plan["prices"])
 
 
+def tonight_overview(plan):
+    """Tonight for every vehicle and for the whole fleet, from the plan of fleet_plan().
+
+    Moved here from the Tonight page on 1 Dec 2026 (with Claude), so the Home page shows the same numbers.
+    Returns a dictionary: vehicles (one dictionary per vehicle, those that cannot be ready first, then in the
+    order they leave), planned, problems, kwh and chf (tonight with the plan), on_arrival (the same kWh when
+    every van charges the moment it is plugged in), saved, whole_plan (saved until the end of the plan, as on
+    the Plan page), until (e.g. "Fri 24:00"), charging_hours (the hours in which the fleet charges tonight)
+    and night_end (noon tomorrow).
+    """
+    prices = plan["prices"]
+    hours = list(prices["ts"])
+    rp_kwh = list(prices["rp_kwh"])
+    is_forecast = list(prices["is_forecast"])
+    night_end = datetime.combine(plan["start"].date() + timedelta(days=1), time(12, 0), tzinfo=TZ)
+    vehicles = []
+    for r in plan["results"]:
+        departure, dep_index = departure_of(r, plan)
+        x = r["plan_kwh"]
+        # "Tonight" = the hours before it leaves next. Less than 0.05 kWh is rounding noise from the solver.
+        tonight = [i for i in range(dep_index) if x[i] >= 0.05]
+        kwh = sum(x[i] for i in tonight)
+        # Charge level when it leaves = battery at the end of the last hour before the departure
+        energy = r["curve"][dep_index - 1] if dep_index > 0 else r["battery_percent"] / 100 * r["battery_kwh"]
+        vehicles.append({
+            "r": r, "name": r["name"], "departure": departure, "dep_index": dep_index,
+            "sessions": sessions(hours[:dep_index], x[:dep_index], is_forecast[:dep_index]),
+            "kwh": kwh, "chf": sum(x[i] * rp_kwh[i] / 100 for i in tonight),
+            "arrival_kwh": float(sum(r["arrival_kwh"][:dep_index])),
+            "arrival_chf": sum(r["arrival_kwh"][i] * rp_kwh[i] / 100 for i in range(dep_index)),
+            "kwh_later": float(sum(x[dep_index:])),
+            "soc": energy / r["battery_kwh"] * 100,
+            # The next tour in % of the battery, e.g. 55 km of a 75 kWh van = 15 %
+            "tour": r["trips"][0][2] / r["battery_kwh"] * 100 if r["trips"] else 0,
+        })
+    # Vehicles that cannot be ready first, then in the order they leave
+    vehicles.sort(key=lambda v: (v["r"]["error"] is None, v["departure"]))
+    planned = [v for v in vehicles if not v["r"]["error"]]
+    kwh_tonight = sum(v["kwh"] for v in planned)
+    chf_tonight = sum(v["chf"] for v in planned)
+    arrival_kwh = sum(v["arrival_kwh"] for v in planned)
+    arrival_chf = sum(v["arrival_chf"] for v in planned)
+    # The same kWh at the average price "on arrival" (each van charges the moment it is plugged in)
+    on_arrival = kwh_tonight * arrival_chf / arrival_kwh if arrival_kwh > 0 else chf_tonight
+    return {"vehicles": vehicles, "planned": planned, "problems": [v for v in vehicles if v["r"]["error"]],
+            "kwh": kwh_tonight, "chf": chf_tonight, "on_arrival": on_arrival, "saved": on_arrival - chf_tonight,
+            "whole_plan": sum(v["r"]["arrival_chf"] - v["r"]["plan_chf"] for v in planned),
+            "until": f"{plan['end'] - timedelta(hours=1):%a} 24:00",
+            "charging_hours": sorted({hours[i] for v in planned for i in range(v["dep_index"])
+                                      if v["r"]["plan_kwh"][i] >= 0.05}),
+            "night_end": night_end}
+
+
 def night_plans(plan):
     """Tonight's part of the plan for the Depot page, and the whole plan for the table charging_plan.
 
@@ -174,6 +233,24 @@ def night_plans(plan):
         if not pd.isna(r["vehicle_id"]):      # vans not saved yet have no number
             blocks_of_van_id[r["vehicle_id"]] = blocks
     return plans, blocks_of_van_id
+
+
+# --- The state of the prices, the same on every page (added on 1 Dec 2026, created with Claude) ---
+def data_badges(prices):
+    """Small badges for the top right of a page: how far the real prices and the ML forecast reach.
+
+    prices: the prices a page shows (daten.get_prices()), so the badge knows how far the page looks ahead.
+    """
+    if not database_ready():
+        return badge("Made-up prices: no database yet", "warn", "schedule")
+    badges = [badge(f"Prices known until {published_until() - timedelta(hours=1):%a %H:%M}", "good", "check")]
+    if prices["is_forecast"].any():   # the page needs hours the exchange has not published yet
+        ml_until = ml_forecast_until()
+        if ml_until is not None and ml_until >= prices["ts"].iloc[-1]:
+            badges.append(badge(f"ML forecast until {ml_until:%a %H:%M}", "good", "check"))
+        else:
+            badges.append(badge("Later days: last week's prices", "warn", "schedule"))
+    return " ".join(badges)
 
 
 def set_battery(name, percent):

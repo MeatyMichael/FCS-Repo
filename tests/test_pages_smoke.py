@@ -6,6 +6,7 @@ Run them with:  pytest tests/test_pages_smoke.py
 (conftest.py runs them in an empty folder, so the sample fleet and made-up prices are used.)
 """
 
+import re
 import sqlite3
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -20,7 +21,8 @@ import depot
 import ui_helpers
 
 APP = str(Path(__file__).parent.parent / "app.py")
-PAGES = ["pages/0_Tonight.py", "pages/1_Prices.py", "pages/2_Fleet.py", "pages/3_Plan.py", "pages/4_Depot.py",
+PAGES = ["pages/00_Home.py",
+         "pages/0_Tonight.py", "pages/1_Prices.py", "pages/2_Fleet.py", "pages/3_Plan.py", "pages/4_Depot.py",
          "pages/5_Savings.py", "pages/6_Forecast.py", "pages/7_Company.py", "pages/8_About.py"]
 
 
@@ -34,9 +36,19 @@ def button(at, label):
     return [b for b in at.button if b.label == label][0]
 
 
+def table_with(at, column):
+    """The table on the current page that has this column (the Plan page has several tables)."""
+    return [d.value for d in at.dataframe if column in d.value.columns][0]
+
+
+def kpis(at):
+    """The key figure cards of the current page: {label: value}."""
+    return {m.label: m.value for m in at.metric}
+
+
 def planned_kwh(at):
     """kWh of all vans over the whole plan, from the table "All numbers" on the Plan page."""
-    table = at.dataframe[0].value
+    table = table_with(at, "Before it leaves (kWh)")
     return table["Before it leaves (kWh)"].sum() + table["Later nights (kWh)"].sum()
 
 
@@ -77,12 +89,16 @@ def test_play_and_pause():
 
 
 def test_plan_page_shows_the_key_figures():
-    """The Plan page shows the saving and the four key figures of the team plan."""
+    """The Plan page starts with four key figure cards (redesign of 1 Dec 2026), then night by night."""
     at = start_app()
     at.switch_page("pages/3_Plan.py").run()
-    assert any(m.value.startswith("# Saves CHF") for m in at.markdown)
-    assert [m.label for m in at.metric] == ["Price now (Rp./kWh)", "Our plan (CHF)", "On arrival (CHF)", "Saved"]
-    table = at.dataframe[0].value
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Charging plan"
+    figures = kpis(at)
+    assert list(figures)[:4] == ["Saved", "Cost with the plan", "Energy planned", "Fleet readiness"]
+    assert re.match(r"CHF [\d,]+\.\d\d$", figures["Saved"])
+    assert "Tonight" in list(table_with(at, "night")["night"])        # the table "Night by night"
+    table = table_with(at, "Plan (CHF)")
     # The plan is never more expensive than charging on arrival
     assert (table["Plan (CHF)"] <= table["On arrival (CHF)"] + 0.005).all()
 
@@ -112,11 +128,14 @@ def test_savings_page():
     """The Savings page shows the saving, also for another period."""
     at = start_app()
     at.switch_page("pages/5_Savings.py").run()
-    assert any(m.value.startswith("# Saved CHF") for m in at.markdown)
+    assert list(kpis(at))[:4] == ["Total saved", "Cost with the plan", "Energy charged", "Per van and year"]
+    assert kpis(at)["Total saved"].startswith("CHF ")
     # Tests run without BuildDB.py's prices, so the page must say they are made up
     assert any("real saving" in w.value for w in at.warning)
     at.button_group[0].set_value("4 weeks").run()
     assert not at.exception, at.exception
+    assert any(c.value.startswith("Last 4 weeks,") for c in at.caption)
+    assert any(c.value == "Estimated from 4 weeks" for c in at.caption)   # under "Per van and year"
 
 
 def test_save_fleet():
@@ -143,41 +162,69 @@ def test_winter_mode():
 
     at.switch_page("pages/3_Plan.py").run()
     assert not at.exception, at.exception
-    assert any("Winter mode: on the road" in c.value and "+15%" in c.value for c in at.caption)
+    assert any("Winter mode: each tour" in m.value and "+15%" in m.value for m in at.markdown)
     winter = planned_kwh(at)
     at.toggle(key="winter_mode").set_value(False).run()
     assert not at.exception, at.exception
     assert planned_kwh(at) < winter                   # without winter mode the tours need less
     assert not any("Winter mode" in c.value for c in at.caption)
+    assert not any("Winter mode: each tour" in m.value for m in at.markdown)
     assert daten.get_setting("winter_mode", "1") == "0"
 
 
-def test_tonight_is_the_start_page():
-    """The app opens on Tonight: what charging tonight costs and saves, one card per vehicle, and the
-    saving of the whole plan, the same as on the Plan page (rebuilt 1 Dec 2026)."""
+def test_home_is_the_start_page():
+    """The app opens on Home (1 Dec 2026): one answer, the start button, and the same numbers as the other pages."""
     at = start_app()
     assert not at.exception, at.exception
-    assert at.title[0].value == "Tonight"
-    assert any(m.value.startswith("### Charging tonight costs CHF") for m in at.markdown)
+    assert any(m.value.startswith("## Charge tonight from ") for m in at.markdown)
+    assert any(b.label == "Start tonight" for b in at.button)
+    home = kpis(at)
+    at.switch_page("pages/0_Tonight.py").run()
+    saved_tonight = kpis(at)["Saved tonight"]                    # e.g. "CHF 4.95"
+    at.switch_page("pages/3_Plan.py").run()
+    until = [label for label in home if label.startswith("Saved until")][0]
+    assert home[until] == kpis(at)["Saved"]                      # the whole plan, as on the Plan page
+    at.switch_page("pages/00_Home.py").run()
+    assert any(f"{saved_tonight} less" in m.value for m in at.markdown)
+
+
+def test_home_shows_where_the_ml_forecast_comes_in():
+    """The price curve on Home: tonight, or the next days with a sentence about the ML forecast."""
+    at = start_app()
+    assert not any("machine-learning" in m.value or "No new ML forecast" in m.value for m in at.markdown)
+    at.button_group(key="home_view").set_value("Next days · ML forecast").run()
+    assert not at.exception, at.exception
+    # Tests run without the database, so there is no stored ML forecast: the page says so
+    assert any("No new ML forecast" in m.value for m in at.markdown)
+
+
+def test_tonight_page():
+    """The Tonight page: what charging tonight costs and saves, one card per vehicle, and the
+    saving of the whole plan, the same as on the Plan page (rebuilt 1 Dec 2026)."""
+    at = start_app()
+    at.switch_page("pages/0_Tonight.py").run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Tonight's charging plan"
     labels = [m.label for m in at.metric]
-    assert labels[:2] == ["Saved tonight", "kWh tonight"]
+    assert labels[:4] == ["Charging cost tonight", "Saved tonight", "Energy scheduled", "Fleet readiness"]
     assert "Cheapest hour tonight" in labels                     # folded into "More about tonight"
     vans = at.session_state.fleet.dropna(subset=["name"])
     assert len([box for box in at.number_input if box.key.startswith("battery ")]) == len(vans)
     captions = " ".join(c.value for c in at.caption)
     at.switch_page("pages/3_Plan.py").run()
-    whole_plan = [m.value for m in at.markdown if m.value.startswith("# Saves CHF")][0]   # "# Saves CHF 9.41"
-    assert f"the whole plan saves {whole_plan.removeprefix('# Saves ')}" in captions
+    whole_plan = kpis(at)["Saved"]                               # e.g. "CHF 9.41"
+    assert f"the whole plan saves {whole_plan}" in captions
 
 
 def test_battery_on_the_tonight_page():
     """A full battery typed in on a card: the van needs less tonight, and it is saved for next time."""
     at = start_app()
+    at.switch_page("pages/0_Tonight.py").run()
     name = at.session_state.fleet["name"].iloc[0]
-    before = at.metric[1].value                                  # "kWh tonight", e.g. "92"
+    before = kpis(at)["Energy scheduled"]                        # e.g. "92 kWh"
     at.number_input(key=f"battery {name}").set_value(100).run()
     assert not at.exception, at.exception
-    assert float(at.metric[1].value) < float(before)
+    assert float(kpis(at)["Energy scheduled"].split()[0]) < float(before.split()[0])
     assert at.session_state.fleet["battery_percent"].iloc[0] == 100
     assert daten.get_fleet()["battery_percent"].iloc[0] == 100
 
@@ -188,19 +235,19 @@ def test_big_fleet_gets_a_list():
     fleet = at.session_state.fleet
     copies = [fleet.assign(name=fleet["name"] + f" ({n})", vehicle_id=None) for n in range(2)]
     at.session_state.fleet = pd.concat([fleet] + copies, ignore_index=True)   # 12 vehicles
-    at.run()
+    at.switch_page("pages/0_Tonight.py").run()
     assert not at.exception, at.exception
     assert at.button_group[0].value.endswith("List")
     assert not [box for box in at.number_input if box.key.startswith("battery ")]
 
 
 def test_start_tonight_opens_the_depot():
-    """"Start tonight" sends the plan to the depot and opens the Depot page."""
+    """"Start tonight" on Home sends the plan to the depot and opens the Depot page."""
     at = start_app()
     button(at, "Start tonight").click().run()
     assert not at.exception, at.exception
     assert at.session_state.plans
-    assert at.title[0].value == "Depot"
+    assert at.title[0].value == "Live depot"
 
 
 def test_start_tonight_on_the_plan_page():
@@ -209,7 +256,7 @@ def test_start_tonight_on_the_plan_page():
     at.switch_page("pages/3_Plan.py").run()
     button(at, "Start tonight").click().run()
     assert not at.exception, at.exception
-    assert at.title[0].value == "Depot"
+    assert at.title[0].value == "Live depot"
 
 
 def test_depot_starts_the_night_itself():
@@ -295,3 +342,13 @@ def test_too_few_chargers_warns():
     assert any("1 charger is not enough" in w.value for w in at.warning)
     at.switch_page("pages/0_Tonight.py").run()
     assert any("1 charger is not enough" in w.value for w in at.warning)
+
+
+def test_menu_keeps_every_page():
+    """The grouped menu of the redesign (1 Dec 2026) still leads to every page, and the tariff is in it."""
+    at = start_app()
+    links = [link.label for link in at.sidebar.get("page_link")]
+    assert links == ["Home", "Tonight", "Charging plan", "Live depot", "Fleet", "Prices", "Forecast", "Savings",
+                     "Company", "About"]
+    assert [c.value for c in at.sidebar.caption][:3] == ["Operations", "Insights", "Settings"]
+    assert any(r.key == "tariff_id" for r in at.sidebar.radio)
