@@ -5,6 +5,7 @@ altair>=5.0
 matplotlib>=3.8
 scipy>=1.11       # linprog for the charging plan (ladeplanung.py)
 lightgbm>=4.0     # the price forecast (ml_model.py); on a Mac also run: brew install libomp
+scikit-learn>=1.3 # LightGBM's LGBMRegressor (ml_model.py) does not run without it
 requests
 holidays
 pytest>=8.0
