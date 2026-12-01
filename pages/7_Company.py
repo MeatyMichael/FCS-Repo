@@ -9,6 +9,7 @@ saved in the table settings (name, value), like the chosen tariff.
 Since 1 Dec 2026 (added with Claude): the table of tariffs can be edited here. Later that day (changed
 with Claude): shorter column names, so the whole table fits without scrolling sideways.
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py.
+Later that day (with Claude): the hint about light and dark mode is gone, the sidebar has a switch for it now.
 """
 
 import streamlit as st
@@ -118,11 +119,6 @@ if b1.button("Save tariffs", type="primary", disabled=bool(tariff_errors), width
     st.session_state.tariffs_message = f"Saved {len(edited)} tariffs. The sidebar and the plan use them now."
     st.rerun()                             # draw the sidebar again with the new names
 b2.button("Undo", key="undo_tariffs", on_click=undo_tariffs, width="stretch")
-
-st.subheader("Light or dark")
-st.markdown("The app follows your computer, like the apps on a Mac or iPhone: light during "
-            "the day, dark at night if your computer switches. To choose yourself, open the "
-            "**⋮** menu at the top right and pick **Light** or **Dark**.")
 
 with st.expander("Why is there no login?"):
     st.markdown("Each company runs its own copy of the app with its own database file, so "

@@ -15,7 +15,8 @@ at once with the data the database already has, and is drawn again by itself whe
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): a compact menu with three small headings
 (Operations, Insights, Settings) instead of the dropdown buttons, the tariff and "Data and sources" under
 Settings, and the CSS of the design system (design.apply_style()).
-Later on 1 Dec 2026 (with Claude): the new Home page (pages/00_Home.py) at the top of the menu is the start page.
+Later on 1 Dec 2026 (with Claude): the new Home page (pages/00_Home.py) at the top of the menu is the start page,
+"About" stands alone at the bottom left, and a switch "Dark mode" under Settings (design.dark_mode_switch()).
 """
 import threading
 from datetime import datetime, timedelta
@@ -26,7 +27,7 @@ import streamlit as st
 import BuildDB
 import modell
 from daten import data_source, database_ready, get_tariffs, save_setting
-from design import apply_style
+from design import apply_style, dark_mode_switch
 from ui_helpers import company, describe_tariff, download_prices, init_state
 
 # Must be the first Streamlit command, and only once (here, not in the pages).
@@ -43,6 +44,7 @@ st.logo(IMAGES / "logo.png", icon_image=IMAGES / "icon.png", size="large")
 # Since 1 Dec 2026 (created with Claude) the groups come in the order a visitor needs them: Home first
 # (the landing page, no heading), then the daily work (tonight, the plan, the depot, the fleet), then the
 # numbers behind it, then the settings.
+about = st.Page("pages/8_About.py", title="About", icon=":material/info:")   # drawn alone at the bottom left
 pages = {
     "": [
         st.Page("pages/00_Home.py", title="Home", icon=":material/home:", default=True),
@@ -60,7 +62,7 @@ pages = {
     ],
     "Settings": [
         st.Page("pages/7_Company.py", title="Company", icon=":material/storefront:"),
-        st.Page("pages/8_About.py", title="About", icon=":material/info:"),
+        about,
     ],
 }
 # st.navigation() builds the menu and returns the page the user picked.
@@ -155,8 +157,6 @@ def data_and_sources():
             text, reason = problem
             st.caption(f"{text} {reason}")
         st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
-        # Streamlit cannot switch the theme from Python, so we point to its own switch
-        st.caption(":material/dark_mode: Light or dark mode: open the ⋮ menu at the top right.")
 
 
 with st.sidebar:
@@ -167,6 +167,8 @@ with st.sidebar:
             if group:   # Home has no heading
                 st.caption(group)
             for page in group_pages:
+                if page is about:
+                    continue   # "About" is at the bottom left, see below
                 # Defines who is using the app, (the company's account)
                 label = profile["company_name"] if page.title == "Company" and profile["company_name"] else None
                 st.page_link(page, label=label, width="stretch")
@@ -177,6 +179,7 @@ with st.sidebar:
                              captions=[describe_tariff(row) for _, row in tariffs.iterrows()],   # one line per tariff
                              help="From the table tariffs: what your utility adds to the exchange price. "
                                   "You can edit the tariffs on the Company page.")
+                dark_mode_switch([p.url_path for group_list in pages.values() for p in group_list])
                 if database_ready():
                     data_and_sources()
     if not database_ready():
@@ -192,6 +195,8 @@ with st.sidebar:
         st.caption("Prices: Energy-Charts (CC BY 4.0). Weather: Open-Meteo.com (CC BY 4.0).")
     if updating:
         wait_for_update(updating)
+    with st.container(key="sidebar-bottom"):   # design.py pins it to the bottom left
+        st.page_link(about, width="stretch")
 
 # Draw the chosen page. Everything above (sidebar, price update) runs first, on every page.
 navigation.run()

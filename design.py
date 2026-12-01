@@ -10,6 +10,7 @@ our own keys (key="card-..." gives the class "st-key-card-..."), and the test id
 forms, so it does not depend on Streamlit's internal class names.
 """
 
+import json
 import re
 
 import streamlit as st
@@ -33,6 +34,28 @@ def dark_mode():
     return st.context.theme.type == "dark"
 
 
+def dark_mode_switch(paths):
+    """The switch "Dark mode" in the sidebar (1 Dec 2026, Cosmo: light/dark belongs to the settings).
+
+    Streamlit has no Python command to change the theme. So the switch does what Streamlit's own menu
+    (⋮ > Settings > theme) does: it saves "Light" or "Dark" in this browser (localStorage, under the
+    name Streamlit reads when the app starts, "stActiveTheme-<address>-v2" in Streamlit 1.67) and
+    loads the page again, which takes about a second. paths: the addresses of the pages (st.Page.url_path),
+    because Streamlit keeps the choice per address. If a later Streamlit version uses another name,
+    the switch simply does nothing and the ⋮ menu still works.
+    """
+    dark = dark_mode()
+    wanted = st.toggle("Dark mode", value=dark, help="Saved in this browser. The page loads again.")
+    if wanted != dark:
+        choice = json.dumps("Dark" if wanted else "Light")    # Streamlit saves the text with its quotes
+        st.html(f"""<script>
+        const base = window.location.pathname.replace(/[^/]*$/, "");   // e.g. "/" when the page is "/Plan"
+        const addresses = new Set([window.location.pathname, ...{json.dumps(list(paths))}.map(p => base + p)]);
+        addresses.forEach(a => window.localStorage.setItem("stActiveTheme-" + a + "-v2", JSON.stringify({choice})));
+        window.location.reload();
+        </script>""", unsafe_allow_javascript=True)
+
+
 def card_colour():
     """The background of the cards: white, dark blue in dark mode."""
     return "#131D29" if dark_mode() else "#FFFFFF"
@@ -51,6 +74,10 @@ def apply_style():
         text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; font-size: 0.68rem;
         padding: 0 0 0.3rem 0.55rem; }}
     [class*="st-key-menu-"] [data-testid="stPopover"] button {{ justify-content: flex-start; padding-left: 0.55rem; }}
+    [class*="st-key-menu-"] [data-testid="stCheckbox"] {{ padding: 0.3rem 0 0.3rem 0.55rem; }}
+    /* "About" alone at the bottom left of the sidebar; room under the menu so nothing hides behind it */
+    [class*="st-key-sidebar-bottom"] {{ position: fixed; bottom: 1rem; width: 12rem; }}
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{ padding-bottom: 5rem; }}
     /* Column headings of a table made of st.columns: on a phone the columns stand one below the other,
        so the headings would only be in the way */
     @media (max-width: 640px) {{ [class*="st-key-table-head"] {{ display: none; }} }}
