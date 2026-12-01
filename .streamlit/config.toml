@@ -1,64 +1,100 @@
-# Look of the whole app: calm and familiar, like Apple's own apps
-# (white or black pages, grey panels, one blue accent, a clean sans-serif font).
-# Only Streamlit's built-in theme options, no extra CSS.
+# Look of the whole app: the VOLT design system (since 1 Dec 2026).
+# A calm fleet-energy product: light grey-blue page, white cards, navy text,
+# one blue for actions, green only for savings and vehicles that are ready,
+# amber for warnings, red only for real problems.
+# Streamlit's own theme options; the few things a theme cannot do (white cards,
+# sidebar width, small menu headings) are in design.py.
 # # AI notice: created with Claude (Anthropic). Reviewed and adapted by Cosmo 
 # light and dark mode added by Claude (Anthropic). Reviewed and adapted by Cosmo on 29 Nov 2026.
+# Redesigned with Claude (Anthropic) on 1 Dec 2026: new colours, sizes and corners (Cosmo's design brief).
 #
 # Light and dark mode: because both [theme.light] and [theme.dark] exist,
 # the app follows the computer's setting (like macOS and iOS), and the user
 # can switch in the menu at the top right (⋮ > Settings > Theme).
 
 [theme]
-# Shared by both modes: font, headings and round corners
-# Inter looks close to Apple's San Francisco font and is free (Google Fonts).
+# Shared by both modes: font, sizes and corners
+# Inter is a clean, modern sans-serif font and free (Google Fonts).
 # Without internet the app falls back to the computer's normal sans-serif font.
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
-headingFontWeights = [700, 600, 600, 600, 600, 600]
-baseRadius = "12px"
-buttonRadius = "full"                # round "pill" buttons like on apple.com
+baseFontSize = 15
+# Page title, section title, smaller headings: clear steps, nothing oversized
+headingFontSizes = ["1.75rem", "1.25rem", "1.0625rem", "1rem", "0.9375rem", "0.875rem"]
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+# Key figures: large and easy to spot
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 650
+baseRadius = "10px"
+buttonRadius = "8px"
+showWidgetBorder = true
+showSidebarBorder = true
+paddingTop = "2.5rem"
 
 [theme.light]
-primaryColor = "#0071E3"             # Apple blue: buttons, links, selected items
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F5F5F7" # Apple's light grey for panels and inputs
-textColor = "#1D1D1F"
-borderColor = "#E5E5EA"
-# The colours of the price levels: green = cheap, orange = medium, red = expensive
-greenColor = "#248A3D"
-orangeColor = "#B26B00"              # amber, so it is easy to tell apart from red
-redColor = "#D70015"
-blueColor = "#0071E3"
-grayColor = "#6E6E73"
-# Same colours for coloured text (otherwise Streamlit makes them darker)
-greenTextColor = "#248A3D"
-orangeTextColor = "#B26B00"
-redTextColor = "#D70015"
-chartCategoricalColors = ["#0071E3", "#34C759", "#FF9500", "#AF52DE", "#5AC8FA", "#8E8E93"]
+primaryColor = "#2878E3"             # blue: buttons, links, selected items
+backgroundColor = "#F4F7FA"          # the page
+secondaryBackgroundColor = "#EDF2F6" # inputs and muted surfaces
+textColor = "#172033"
+borderColor = "#E5EAF0"
+linkColor = "#2878E3"
+dataframeBorderColor = "#E5EAF0"
+dataframeHeaderBackgroundColor = "#EDF2F6"
+# Meaning of the colours: green = saved / ready, amber = warning, red = problem, blue = info, grey = idle
+greenColor = "#20A46A"
+greenTextColor = "#14794D"
+greenBackgroundColor = "#E2F3EA"
+orangeColor = "#B7791F"
+orangeTextColor = "#94600F"
+orangeBackgroundColor = "#FAF0DC"
+redColor = "#C2413B"
+redTextColor = "#A93530"
+redBackgroundColor = "#FAE7E5"
+blueColor = "#2878E3"
+blueTextColor = "#1D63C4"
+blueBackgroundColor = "#E5EFFC"
+grayColor = "#65778A"
+grayTextColor = "#65778A"
+grayBackgroundColor = "#EDF2F6"
+# Vehicles in charts: blues, navy, violet and teal, no green (green means "saved")
+chartCategoricalColors = ["#2878E3", "#142B3B", "#7DB3F0", "#8B6CC9", "#2A9DA8", "#9AA8B6"]
 
 [theme.light.sidebar]
-backgroundColor = "#F5F5F7"
-secondaryBackgroundColor = "#FFFFFF"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EDF2F6" # the open page in the menu
+textColor = "#142B3B"
+borderColor = "#E5EAF0"
 
 [theme.dark]
-# Apple's dark mode colours: black page, dark grey panels, brighter accents
-primaryColor = "#0A84FF"
-backgroundColor = "#000000"
-secondaryBackgroundColor = "#1C1C1E"
-textColor = "#F5F5F7"
-borderColor = "#38383A"
-greenColor = "#30D158"
-orangeColor = "#FF9F0A"
-redColor = "#FF453A"
-blueColor = "#0A84FF"
-grayColor = "#98989D"
-greenTextColor = "#30D158"
-orangeTextColor = "#FF9F0A"
-redTextColor = "#FF453A"
-chartCategoricalColors = ["#0A84FF", "#30D158", "#FF9F0A", "#BF5AF2", "#64D2FF", "#98989D"]
+primaryColor = "#4C93F0"
+backgroundColor = "#0D1520"
+secondaryBackgroundColor = "#18222E"
+textColor = "#E4EAF1"
+borderColor = "#243142"
+linkColor = "#6AA6F5"
+dataframeBorderColor = "#243142"
+dataframeHeaderBackgroundColor = "#18222E"
+greenColor = "#34C38A"
+greenTextColor = "#4FD39C"
+greenBackgroundColor = "#123526"
+orangeColor = "#E0A84A"
+orangeTextColor = "#EDB95E"
+orangeBackgroundColor = "#382B14"
+redColor = "#EF6B63"
+redTextColor = "#F58780"
+redBackgroundColor = "#3C1D1B"
+blueColor = "#4C93F0"
+blueTextColor = "#7DB0F5"
+blueBackgroundColor = "#152E4D"
+grayColor = "#8C9BAB"
+grayTextColor = "#9AA8B6"
+grayBackgroundColor = "#1C2733"
+chartCategoricalColors = ["#4C93F0", "#B8C7D9", "#8EC1F7", "#A58BE0", "#3BB7C2", "#6B7B8C"]
 
 [theme.dark.sidebar]
-backgroundColor = "#1C1C1E"
-secondaryBackgroundColor = "#2C2C2E"
+backgroundColor = "#0A111A"
+secondaryBackgroundColor = "#18222E"
+textColor = "#E4EAF1"
+borderColor = "#243142"
 
 [client]
 # "viewer": no "Deploy" button and no developer options, but the menu with
