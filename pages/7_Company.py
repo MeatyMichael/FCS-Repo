@@ -6,7 +6,8 @@ AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 Why there is no login: each company runs its own copy of the app with its
 own electricity_prices.db, so nobody else sees its vans. The profile is
 saved in the table settings (name, value), like the chosen tariff.
-Since 1 Dec 2026 (added with Claude): the table of tariffs can be edited here.
+Since 1 Dec 2026 (added with Claude): the table of tariffs can be edited here. Later that day (changed
+with Claude): shorter column names, so the whole table fits without scrolling sideways.
 """
 
 import streamlit as st
@@ -90,16 +91,19 @@ edited = st.data_editor(
     stored, key=f"tariffs_editor_{st.session_state.tariffs_version}", num_rows="dynamic",
     hide_index=True, width="stretch",
     column_order=["name", "surcharge_rp_kwh", "peak_surcharge_rp_kwh", "peak_start", "peak_end"],
+    # Short names and fixed widths (in pixels), so the five columns fit next to each other
     column_config={
-        "name": st.column_config.TextColumn("Tariff", required=True),
-        "surcharge_rp_kwh": st.column_config.NumberColumn("Surcharge (Rp./kWh)", min_value=0, step=0.1,
-                                                          format="%g"),
+        "name": st.column_config.TextColumn("Tariff", required=True, width=230),
+        "surcharge_rp_kwh": st.column_config.NumberColumn("Surcharge", min_value=0, step=0.1, format="%g",
+                                                          width=120, help="Rp./kWh on top of the exchange price."),
         "peak_surcharge_rp_kwh": st.column_config.NumberColumn(
-            "Peak surcharge (Rp./kWh)", min_value=0, step=0.1, format="%g",
-            help="Leave the three peak columns empty if the price is the same all day."),
-        "peak_start": st.column_config.NumberColumn("Peak from", min_value=0, max_value=23, step=1, format="%d:00"),
+            "Peak surcharge", min_value=0, step=0.1, format="%g", width=130,
+            help="Rp./kWh during the peak hours. Leave the three peak columns empty if the price is the same "
+                 "all day."),
+        "peak_start": st.column_config.NumberColumn("Peak from", min_value=0, max_value=23, step=1, format="%d:00",
+                                                    width=100),
         "peak_end": st.column_config.NumberColumn("Peak until", min_value=1, max_value=24, step=1, format="%d:00",
-                                                  help="The peak tariff ends at this hour."),
+                                                  width=100, help="The peak tariff ends at this hour."),
     })
 tariff_errors = check_tariffs(edited, st.session_state.tariff_id)
 if tariff_errors:

@@ -9,6 +9,7 @@ Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions, type_ren
 fleet_plan, departure_of, night_plans, start_night and download_prices.
 Added with Claude on 1 Dec 2026: charger_note (the plan shares the chargers), and night_plans()
 shares out the minutes of every hour with depot.share_chargers() (vans only change chargers 07:30-17:00).
+Added with Claude on 1 Dec 2026 (later): set_battery() for the battery boxes on the Tonight page.
 """
 
 from datetime import datetime, time, timedelta
@@ -21,7 +22,7 @@ import streamlit as st
 import BuildDB
 from checks import check_fleet
 from daten import (KM_COLUMNS, STOP_COLUMNS, TZ, get_fleet, get_prices, get_setting, get_tariffs,
-                   get_temperatures, get_vehicle_types, save_charging_plan)
+                   get_temperatures, get_vehicle_types, save_battery, save_charging_plan)
 from depot import make_plan, share_chargers
 from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, swap_hours, winter_factors
 
@@ -39,7 +40,7 @@ def init_state():
     """
 
     defaults = {
-        "plans": [],                  # filled by "Simulate tonight" on the Plan page
+        "plans": [],                  # filled by "Start tonight" (Tonight, Plan or Depot page)
         "clock": None,                # simulated time on the Depot page
         "sim_start": None,            # when the simulation starts (first van plugged in)
         "pending_toasts": [],         # notifications to show after "+1 hour"
@@ -175,11 +176,21 @@ def night_plans(plan):
     return plans, blocks_of_van_id
 
 
+def set_battery(name, percent):
+    """How full one van's battery is when it arrives: into the fleet (the plan uses it at once)
+    and into electricity_prices.db (still there next time). For the Tonight page (1 Dec 2026)."""
+    fleet = st.session_state.fleet
+    row = fleet.index[fleet["name"] == name][0]   # the row of this van
+    fleet.loc[row, "battery_percent"] = float(percent)
+    if not pd.isna(fleet.loc[row, "vehicle_id"]):  # a van that is not saved yet has no number
+        save_battery(fleet.loc[row, "vehicle_id"], percent)
+
+
 def start_night(plan):
     """Send tonight's plan to the Depot page and keep the whole plan in electricity_prices.db.
 
-    Used by "Start tonight" (Tonight page), "Simulate tonight" (Plan page) and
-    the button on the empty Depot page.
+    Used by the "Start tonight" buttons on the Tonight page, the Plan page and
+    the empty Depot page.
     """
     plans, blocks_of_van_id = night_plans(plan)
     st.session_state.plans = plans

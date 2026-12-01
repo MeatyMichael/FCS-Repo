@@ -7,6 +7,8 @@ first the answer the people and companies look for, then the night hour by hour,
 followed by the whole day displayed as a chart.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+Changed with Claude on 1 Dec 2026: the hours of tonight stand in one row that scrolls sideways on a
+phone, like the hourly row of a weather app (before, a phone showed them one below the other).
 """
 from datetime import datetime, timedelta
 
@@ -48,10 +50,13 @@ with st.container(border=True):
         st.markdown(f"**{best['rp_kwh']:.1f} Rp./kWh**. Tonight the price hardly changes.")
 
 st.subheader("Tonight, hour by hour")
-columns = st.columns(len(tonight))
+# One row of small boxes, one per hour. horizontal=True puts them side by side; wrap=False keeps them in
+# one row that scrolls sideways when the screen is too narrow (a phone), like the hours in a weather app.
+row = st.container(horizontal=True, wrap=False, horizontal_alignment="distribute")
 levels = price_levels(tonight["rp_kwh"])
-# zip() walks through the columns, the hours and the colours at the same time
-for column, (_, hour), level in zip(columns, tonight.iterrows(), levels):
+# zip() walks through the hours and the colours at the same time
+for (_, hour), level in zip(tonight.iterrows(), levels):
+    column = row.container(width="content", gap=None)   # the box of one hour: the hour above the price
     column.caption(f"{hour['ts']:%H}")
     # ≈ marks hours whose price is not published yet (forecast)
     sign = "≈" if hour["is_forecast"] else ""

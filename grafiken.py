@@ -5,6 +5,7 @@ AI notice: Code created with Claude (Anthropic).
 Every function takes DataFrames and returns an Altair chart; the page shows
 it with st.altair_chart(chart). D can improve these functions and keep the names.
 The price chart of the Prices page is in pages/1_Prices.py.
+Added with Claude on 1 Dec 2026: hour_strip(), the small row of hours on each card of the Tonight page.
 """
 
 import altair as alt
@@ -133,6 +134,30 @@ def timeline_chart(plans, now=None):
         layers.append(alt.Chart(pd.DataFrame({"now": _local([now])})).mark_rule(
             color=BLUE, strokeWidth=2).encode(x="now:T"))
     return alt.layer(*layers).properties(height=40 + 34 * len(plans))
+
+
+def hour_strip(cells):
+    """One vehicle's night as a row of small boxes, one per hour (Tonight page, added 1 Dec 2026 with Claude).
+
+    cells: columns ts (the start of each hour) and state: "on the road", "in the depot" or "charging".
+    Green = charging, grey = in the depot, very light = on the road.
+    """
+    df = cells.assign(ts=_local(cells["ts"]).values)
+    # Each box ends 8 minutes before the next hour, so there is a small gap between the boxes
+    df["ts_end"] = df["ts"] + pd.Timedelta(minutes=52)
+    first, last = df["ts"].min(), df["ts"].max() + pd.Timedelta(hours=1)
+    ticks = [_vega_time(t) for t in pd.date_range(first, last, freq="4h")]   # a label every 4 hours
+    states = ["on the road", "in the depot", "charging"]
+    return alt.Chart(df).mark_rect(cornerRadius=3, opacity=1).encode(
+        x=alt.X("ts:T", title=None, scale=alt.Scale(domain=[_vega_time(first), _vega_time(last)]),
+                axis=alt.Axis(format="%H:%M", values=ticks, grid=False, domain=False, ticks=False,
+                              labelFontSize=10, labelColor=LINE)),
+        x2="ts_end:T",
+        # rgba = grey that lets the page shine through, so it works on a white and on a black page
+        color=alt.Color("state:N", legend=None, scale=alt.Scale(
+            domain=states, range=["rgba(142, 142, 147, 0.15)", "rgba(142, 142, 147, 0.45)", GREEN])),
+        tooltip=[alt.Tooltip("ts:T", title="Hour", format="%H:%M"), alt.Tooltip("state:N", title="Status")],
+    ).properties(height=66)   # Streamlit fits the boxes and the labels into this height: boxes about 18 px
 
 
 def consumption_chart(meter):

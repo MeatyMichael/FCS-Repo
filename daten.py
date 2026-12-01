@@ -10,7 +10,8 @@ Without the prices the app still opens: the fleet and tariff tables are then
 created with BuildDB.py's sample data, and the prices are made up (the
 sidebar says so).
 
-AI notice: Code created with Claude (Anthropic). The day stop columns added with Claude on 1 Dec 2026.
+AI notice: Code created with Claude (Anthropic). The day stop columns and save_battery() added with Claude
+on 1 Dec 2026.
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
@@ -20,6 +21,7 @@ What the pages use:
     get_vehicle_types()              -> DataFrame from the table vehicle_types
     save_vehicle_types(types)        -> writes the edited types back (Fleet page)
     get_fleet() / save_fleet(fleet, types) -> the vans with their km per weekday
+    save_battery(vehicle_id, percent) -> one van's battery when it arrives (Tonight page)
     get_setting(key, default) / save_setting(key, value)
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
     published_until(), data_source(), ml_forecast_until(), get_meter(typical_kwh, days)
@@ -223,6 +225,15 @@ def save_fleet(fleet, types):
         van_id = cursor.lastrowid  # the number SQLite gave the van (new or kept)
         for day, column in enumerate(KM_COLUMNS):
             cursor.execute("INSERT INTO schedule VALUES (?, ?, ?)", (van_id, day, float(van[column])))
+    connection.commit()
+    connection.close()
+
+
+def save_battery(vehicle_id, percent):
+    """Save how full one van's battery is when it arrives (the Tonight page, added 1 Dec 2026 with Claude)."""
+    connection = _connect()
+    connection.execute("UPDATE vehicles SET battery_percent = ? WHERE vehicle_id = ?",
+                       (float(percent), int(vehicle_id)))
     connection.commit()
     connection.close()
 

@@ -5,7 +5,8 @@ AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
 Since 30 Nov 2026 (added with Claude): without a plan, the page can start tonight's plan itself.
 Since 1 Dec 2026 (added with Claude): the simulated meter data is folded away, so the night comes first.
-Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says so.
+Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says so, a van that is not
+back yet says "On the road", and the button on the empty page is called "Start tonight" like everywhere.
 """
 
 from datetime import timedelta
@@ -19,8 +20,8 @@ from ui_helpers import complete_rows, fleet_plan, init_state, start_night, with_
 
 init_state()
 
-# The plans come from the "Simulate tonight" button on the Plan page
-# (or "Start tonight" on the Tonight page, or the button below)
+# The plans come from the "Start tonight" button on the Tonight page or the Plan page
+# (or the button below)
 plans = st.session_state.plans
 if not plans:
     st.title("Depot")
@@ -33,7 +34,7 @@ if not plans:
         else:
             st.markdown("**No night is running yet.**")
             st.caption("Start tonight's plan and watch each van charge, hour by hour.")
-            if st.button("Start tonight's plan", type="primary", icon=":material/play_arrow:"):
+            if st.button("Start tonight", type="primary", icon=":material/play_arrow:"):
                 start_night(plan)
                 st.rerun()
             st.page_link("pages/3_Plan.py", label="Or change the plan first", icon=":material/battery_charging_full:")
@@ -102,6 +103,7 @@ LOOK = {
     "charging": ("Charging", "green"),                       # green like a charging phone
     "paused": ("Waits for a cheaper hour", "violet"),        # between two charging sessions
     "ready": ("Ready", "gray"),
+    "away": ("On the road, back {plug_in:%H:%M}", "orange"),   # not plugged in yet (1 Dec 2026)
 }
 
 
@@ -126,11 +128,15 @@ def live_depot():
     # status_at() says for each van: "scheduled", "charging", "paused" or "ready",
     # e.g. {"Van 1": "charging", "Van 2": "ready"}
     statuses = status_at(plans, clock)
+    for plan in plans:   # a van that is not back yet is "away"
+        if "plug_in" in plan and clock < plan["plug_in"]:
+            statuses[plan["name"]] = "away"
     counts = list(statuses.values())
 
     # The simulated time big, and the depot in one line, like the top of a smart-home app
     st.markdown(f"## {clock:%a %H:%M}", anchors=False)
-    st.markdown(f":green-badge[{counts.count('charging')} charging] "
+    away = f":orange-badge[{counts.count('away')} on the road] " if "away" in counts else ""
+    st.markdown(away + f":green-badge[{counts.count('charging')} charging] "
                 f":blue-badge[{counts.count('scheduled') + counts.count('paused')} waiting] "
                 f":gray-badge[{counts.count('ready')} ready] "
                 f"  The depot draws **{load_kw(plans, clock):.0f} kW** right now.")
