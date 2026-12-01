@@ -9,28 +9,32 @@ moment each van is plugged in, once with the linear program in ladeplanung.py
 Since 30 Nov 2026 (added with Claude): with winter mode on, cold days need more energy
 (measured temperatures from the table weather).
 Changed with Claude on 1 Dec 2026: shorter names for the periods, so they fit in one row on a phone.
+Later on 1 Dec 2026 (with Claude): the answer as one sentence in the same box as on the other pages.
+Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): page header, four key figure cards,
+the running total and the price heatmap in cards (charts in grafiken.py). The replay is unchanged.
 """
 
 from datetime import datetime, time, timedelta
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
 import grafiken
 from daten import TZ, database_ready, get_prices, get_temperatures, get_vehicle_types
 from ladeplanung import charge_on_arrival, plan_vehicle, winter_factors
+from design import badge, card, card_colour, dark_mode, kpi_row, page_header, section
 from ui_helpers import complete_rows, init_state, next_departure, route_kwh, with_types
 
 init_state()
 
-st.title("Savings")
-# The business case in one sentence (grading criterion 1)
-st.markdown("What would smart charging have saved? The app replays the last nights with the "
-            "exchange prices and your fleet: once charging the moment each van is plugged in, "
-            "once with our plan.")
 # Before `python BuildDB.py` has run, daten.py makes the prices up: say so, like the sidebar
 real_prices = database_ready()
+# The business case first (grading criterion 1)
+page_header("Savings",
+            subtitle="What would smart charging have saved? The app replays past nights with the exchange "
+                     "prices and your fleet: once charging the moment each van is plugged in, once with our plan.",
+            status=badge("Real exchange prices", "good", "check") if real_prices else
+            badge("Made-up prices: no database yet", "warn", "schedule"))
 if not real_prices:
     st.warning("No real prices in electricity_prices.db yet, so these numbers use made-up prices. "
                "Run `python BuildDB.py` once to see the real saving.", icon=":material/warning:")
@@ -43,7 +47,7 @@ if vans.empty:
 
 PERIODS = {"4 weeks": 28, "3 months": 91, "12 months": 364}   # short names: one row on a phone too
 period = st.segmented_control("Period", list(PERIODS), default="12 months", required=True,
-                              label_visibility="collapsed")
+                              label_visibility="collapsed", help="How many past nights the app replays.")
 days = PERIODS[period]
 last_night = datetime.now(TZ).date() - timedelta(days=1)   # the last night that is over
 
@@ -117,61 +121,54 @@ per_van_year = saved / len(vans) / days * 365
 # Prices change with the seasons, so only 12 months give a real number per year
 whole_year = days >= 364
 
-# --- 1. The answer first, like the big number on the Plan page ----------------------
-with st.container(border=True):
-    prices_text = "real exchange prices" if real_prices else "made-up prices"
-    winter_text = ", winter mode on (Plan page)" if st.session_state.winter_mode else ""
-    st.caption(f"Last {period}, {len(vans)} vans, {prices_text} + your tariff{winter_text}")
-    st.markdown(f"# Saved CHF {saved:,.0f}")
-    if bill > 0:
-        year_text = (f"That is about **CHF {per_van_year:,.0f} per van and year**." if whole_year else
-                     f"If the whole year were like this, that would be about CHF {per_van_year:,.0f} "
-                     "per van and year.")
-        st.markdown(f"**{saved / bill:.0%} less** on the charging bill: CHF {smart:,.0f} instead of "
-                    f"CHF {bill:,.0f}. " + year_text)
-    else:
-        st.markdown("Your vans have no routes in this period, so there was nothing to charge.")
+# --- 1. The answer first: four key figures ---------------------------------------------------
+prices_text = "real exchange prices" if real_prices else "made-up prices"
+winter_text = ", winter mode on (Plan page)" if st.session_state.winter_mode else ""
+nights_charged = int((nights["kwh"] > 0).sum())   # nights with a route the next day
+if bill > 0:
+    kpi_row([
+        dict(label="Total saved", value=f"CHF {saved:,.0f}", tone="good" if saved > 0 else None,
+             note=f"{saved / bill:.0%} less than on arrival",
+             help=f"Charging on arrival minus our plan, last {period}."),
+        dict(label="Cost with the plan", value=f"CHF {smart:,.0f}", note=f"CHF {bill:,.0f} on arrival"),
+        dict(label="Energy charged", value=f"{nights['kwh'].sum():,.0f} kWh",
+             note=f"{nights_charged} nights with tours"),
+        dict(label="Per van and year", value=f"CHF {per_van_year:,.0f}",
+             note="From 12 months of prices" if whole_year else f"Estimated from {period}",
+             help="Saved per van and year." + ("" if whole_year else " Estimated from a shorter period, "
+                                               "so 12 months are more exact.")),
+    ])
+else:
+    st.info("Your vans have no routes in this period, so there was nothing to charge.",
+            icon=":material/info:")
+st.caption(f"Last {period}, {len(vans)} vans, {prices_text} + your tariff{winter_text}.")
 
 # --- 2. The saving growing night by night -------------------------------------------
-st.subheader("Saved so far")
+section("Saved so far", "Each night the plan moves the same kWh into cheaper hours. Nights without routes "
+                        "the next day (Sundays) add nothing.")
 nights["saved"] = nights["on_arrival"] - nights["plan"]
 nights["saved_so_far"] = nights["saved"].cumsum()   # running total
-growth = alt.Chart(nights).mark_area(
-    color=grafiken.GREEN, opacity=0.3, line={"color": grafiken.GREEN}
-).encode(
-    x=alt.X("night:T", title=None, axis=alt.Axis(format="%d %b")),
-    y=alt.Y("saved_so_far:Q", title="CHF saved so far"),
-    tooltip=[alt.Tooltip("night:T", title="Night", format="%a %d %b"),
-             alt.Tooltip("saved:Q", title="Saved that night (CHF)", format=".2f"),
-             alt.Tooltip("saved_so_far:Q", title="Saved so far (CHF)", format=".2f")],
-).properties(height=260)
-st.altair_chart(growth, width="stretch")
-st.caption("Each night the plan moves the same kWh into cheaper hours. Nights without routes the "
-           "next day (Sundays) add nothing.")
+with card("growth"):
+    st.altair_chart(grafiken.savings_growth(nights), width="stretch")
 
 # --- 3. Why it works: the price pattern of a week ---------------------------------------
-st.subheader("When power is cheap")
+section("When power is cheap", f"Average price per hour and weekday, last {period}. The evening, when vans "
+                               "come back, is the most expensive time of the day; the night is cheaper.")
 week = average_week(st.session_state.tariff_id, days, last_night)
-heatmap = alt.Chart(week).mark_rect(cornerRadius=3).encode(
-    x=alt.X("hour:O", title="Hour of the day"),
-    y=alt.Y("weekday:O", title=None, sort=["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
-    # Green = cheap, red = expensive, like the hours on the Prices page
-    color=alt.Color("rp_kwh:Q", title="Rp./kWh", scale=alt.Scale(scheme="redyellowgreen", reverse=True)),
-    tooltip=[alt.Tooltip("weekday:O", title="Day"), alt.Tooltip("hour:O", title="Hour"),
-             alt.Tooltip("rp_kwh:Q", title="Average Rp./kWh", format=".1f")],
-).properties(height=250)
-st.altair_chart(heatmap, width="stretch")
-st.caption(f"Average price per hour and weekday, last {period}. The evening, when vans come "
-           "back, is the most expensive time of the day; the night is cheaper.")
+with card("heatmap"):
+    # Green = cheap, red = expensive; the gaps between the boxes have the colour of the card
+    st.altair_chart(grafiken.price_heatmap(week, card_colour(), "#2E3B4B" if dark_mode() else "#EEF1F4"),
+                    width="stretch")
 
 # --- 4. The same for a bigger depot -----------------------------------------------------
-st.subheader("For a bigger depot")
-size = st.slider("Vans in the depot", min_value=1, max_value=200, value=40,
-                 help="Vans with routes and batteries like yours, on average.")
-st.markdown(f"With **{size} vans**, the plan would save about **CHF {per_van_year * size:,.0f} per year**.")
-st.caption("For example a parcel depot with 40 electric vans. "
-           + ("Based on the last 12 months." if whole_year else
-              f"Based on the last {period}; prices change with the seasons, so 12 months are more exact."))
+section("For a bigger depot", "For example a parcel depot with 40 electric vans. "
+        + ("Based on the last 12 months." if whole_year else
+           f"Based on the last {period}; prices change with the seasons, so 12 months are more exact."))
+with card("bigger-depot"):
+    slider, result = st.columns([2, 1], vertical_alignment="center")
+    size = slider.slider("Vans in the depot", min_value=1, max_value=200, value=40,
+                         help="Vans with routes and batteries like yours, on average.")
+    result.metric(f"Saved per year with {size} vans", f"CHF {per_van_year * size:,.0f}")
 
 # --- 5. How it is calculated, folded away -------------------------------------------------
 with st.expander("How this is calculated"):

@@ -8,20 +8,22 @@ own electricity_prices.db, so nobody else sees its vans. The profile is
 saved in the table settings (name, value), like the chosen tariff.
 Since 1 Dec 2026 (added with Claude): the table of tariffs can be edited here. Later that day (changed
 with Claude): shorter column names, so the whole table fits without scrolling sideways.
+Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py.
 """
 
 import streamlit as st
 
 from checks import check_tariffs
 from daten import get_tariffs, save_setting, save_tariffs
+from design import page_header
 from ui_helpers import company, init_state
 
 init_state()
 profile = company()   # what is saved so far, e.g. profile["company_name"] ("" if empty)
 
-st.title("Company")
-st.markdown("Who uses the app and where the vans charge. "
-            "It is saved in electricity_prices.db, so it is still there next time.")
+page_header("Company", subtitle="Who uses the app and where the vans charge. "
+                                "It is saved in electricity_prices.db, so it is still there next time.",
+            eyebrow=profile["company_name"] or None)
 
 # A message from the last click on Save (shown once, after the page reloads)
 if "company_message" in st.session_state:

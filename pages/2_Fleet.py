@@ -10,6 +10,7 @@ download / load the fleet as a CSV file. Since 30 Nov 2026 (added with Claude): 
 vehicle types (battery, consumption, charging power) can be added and changed, and with
 winter mode on, Range and the summary use tomorrow's temperature. Since 1 Dec 2026 (added
 with Claude): a third view to edit the day stop (a van comes back during the day).
+Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py.
 """
 
 from datetime import datetime, time, timedelta
@@ -19,15 +20,17 @@ import streamlit as st
 
 from checks import check_fleet, check_vehicle_types
 from daten import KM_COLUMNS, TZ, get_fleet, get_vehicle_types, save_fleet, save_vehicle_types
+from design import badge, page_header
 from ui_helpers import (complete_rows, fleet_from_csv, fleet_overview, fleet_to_csv, init_state, route_kwh,
                         type_renames, winter_mode_factors, with_types)
 
 init_state()
 types = get_vehicle_types()
 
-st.title("Fleet")
-st.markdown("Your vehicles and their usual week (km per weekday). Each evening, update how full each battery is. "
-            "Changes count right away; **Save changes** keeps them for next time.")
+vehicles = len(st.session_state.fleet.dropna(subset=["name"]))
+page_header("Fleet", subtitle="Your vehicles and their usual week (km per weekday). Each evening, update how full "
+                              "each battery is. Changes count right away; **Save changes** keeps them for next time.",
+            status=badge(f"{vehicles} vehicles", "info", "local_shipping"))
 
 # A message from the last click on Save (shown once, after the page reloads)
 if "fleet_message" in st.session_state:

@@ -7,6 +7,8 @@ Since 30 Nov 2026 (added with Claude): without a plan, the page can start tonigh
 Since 1 Dec 2026 (added with Claude): the simulated meter data is folded away, so the night comes first.
 Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says so, a van that is not
 back yet says "On the road", and the button on the empty page is called "Start tonight" like everywhere.
+Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py, called
+"Live depot" like in the menu, with a badge that says the night is simulated.
 """
 
 from datetime import timedelta
@@ -16,6 +18,7 @@ import streamlit as st
 import grafiken
 from daten import KM_COLUMNS, get_meter, get_vehicle_types
 from depot import changes, events_until, load_kw, soc_at, status_at, waits_for_charger
+from design import badge, card, page_header
 from ui_helpers import complete_rows, fleet_plan, init_state, start_night, with_types
 
 init_state()
@@ -24,9 +27,9 @@ init_state()
 # (or the button below)
 plans = st.session_state.plans
 if not plans:
-    st.title("Depot")
+    page_header("Live depot", subtitle="A simulated night in your depot, hour by hour.")
     plan = fleet_plan()   # the same plan as on the Plan page (None: the fleet table is not complete)
-    with st.container(border=True):
+    with card("empty"):
         if plan is None:
             st.markdown("**No vehicles to plan yet.**")
             st.caption("Add your vans on the Fleet page, then the depot can simulate tonight.")
@@ -84,9 +87,9 @@ def toggle_play():
     st.session_state.playing = not st.session_state.playing
 
 
-st.title("Depot")
-st.caption("A simulated night in your depot. Press “Play the night” and watch the vans charge, "
-           "or go forward one hour at a time.")
+page_header("Live depot", subtitle="A simulated night in your depot. Press “Play the night” and watch the vans "
+                                   "charge, or go forward one hour at a time.",
+            status=badge("Simulated night", "info", "science"))
 # Buttons on the left: pop-ups appear on the right and would cover them there.
 b1, b2, b3, _ = st.columns([1.4, 1, 1, 2.6])
 if st.session_state.playing:
