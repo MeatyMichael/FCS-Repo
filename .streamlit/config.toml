@@ -59,10 +59,12 @@ grayBackgroundColor = "#EDF2F6"
 chartCategoricalColors = ["#2878E3", "#142B3B", "#7DB3F0", "#8B6CC9", "#2A9DA8", "#9AA8B6"]
 
 [theme.light.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#EDF2F6" # the open page in the menu
-textColor = "#142B3B"
-borderColor = "#E5EAF0"
+# Since 2 Dec 2026 (Cosmo's mockup, with Claude): a dark navy sidebar in light mode too; the open page is a
+# blue-teal pill (design.highlight_page())
+backgroundColor = "#0E1B2E"
+secondaryBackgroundColor = "#1A2A40"
+textColor = "#D5DEEA"
+borderColor = "#0E1B2E"
 
 [theme.dark]
 primaryColor = "#4C93F0"
@@ -93,8 +95,8 @@ chartCategoricalColors = ["#4C93F0", "#B8C7D9", "#8EC1F7", "#A58BE0", "#3BB7C2",
 [theme.dark.sidebar]
 backgroundColor = "#0A111A"
 secondaryBackgroundColor = "#18222E"
-textColor = "#E4EAF1"
-borderColor = "#243142"
+textColor = "#D5DEEA"
+borderColor = "#0A111A"
 
 [client]
 # "viewer": no "Deploy" button and no developer options, but the menu with
