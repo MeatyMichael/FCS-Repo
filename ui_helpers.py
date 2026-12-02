@@ -18,6 +18,8 @@ Changed with Claude on 2 Dec 2026 (Cosmo: before 13:00 the badge said "last week
 forecast covers the next two days): data_badges() shows the ML forecast and last week's prices separately.
 Changed with Claude on 2 Dec 2026 (Cosmo: the plan should stop where the ML forecast ends, not plan charging with
 last week's prices after it): plan_end() decides how far fleet_plan() looks ahead.
+Added with Claude on 2 Dec 2026 (Cosmo: start with an empty fleet, with a button for the sample): no_fleet_yet(),
+load_sample() and ask_for_fleet().
 """
 
 from datetime import datetime, time, timedelta
@@ -29,10 +31,10 @@ import streamlit as st
 
 import BuildDB
 from checks import check_fleet
-from design import badge
+from design import badge, card
 from daten import (KM_COLUMNS, STOP_COLUMNS, TZ, database_ready, get_fleet, get_prices, get_setting, get_tariffs,
-                   get_temperatures, get_vehicle_types, ml_forecast_until, published_until, save_battery,
-                   save_charging_plan)
+                   get_temperatures, get_vehicle_types, load_sample_fleet, ml_forecast_until, published_until,
+                   save_battery, save_charging_plan)
 from depot import make_plan, share_chargers
 from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, sessions, swap_hours, winter_factors
 
@@ -75,6 +77,35 @@ def init_state():
     if "winter_mode" not in st.session_state:
         # Winter mode (Plan page) is on unless the user turned it off ("0" in the table settings)
         st.session_state.winter_mode = get_setting("winter_mode", "1") == "1"
+
+
+def no_fleet_yet():
+    """True while there are no vehicles (since 2 Dec 2026 a new database starts without the sample fleet)."""
+    return st.session_state.fleet.dropna(subset=["name"]).empty
+
+
+def load_sample():
+    """Button "Load the sample fleet": BuildDB.py's 4 sample vehicles into the database and the app."""
+    load_sample_fleet()
+    st.session_state.fleet = get_fleet()
+    st.session_state.pop("fleet_editor", None)   # the table on the Fleet page starts again with the new vans
+    st.session_state.plans = []                  # a night started with the old fleet no longer fits
+
+
+def ask_for_fleet(page):
+    """What a page shows while there are no vehicles: add your own or load the sample (2 Dec 2026, Cosmo).
+
+    page: a short unique name for the keys, e.g. "home".
+    """
+    with card(f"no-fleet-{page}"):
+        st.markdown("### Add your fleet to start")
+        st.markdown("VOLT plans each vehicle's charging into the cheapest hours of the night. For that it needs "
+                    "your vehicles: add your own, or try VOLT with a sample fleet of 4 delivery vehicles "
+                    "(you can change or delete them later).")
+        left, right, _ = st.columns([1.2, 1.2, 1.6], vertical_alignment="center")
+        left.button("Load the sample fleet", type="primary", icon=":material/science:", on_click=load_sample,
+                    key=f"sample-{page}", width="stretch")
+        right.page_link("pages/2_Fleet.py", label="Add your own vehicles", icon=":material/add:")
 
 
 def winter_mode_factors(start, end):

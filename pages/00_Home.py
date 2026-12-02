@@ -9,6 +9,8 @@ where the prices come from the ML forecast of ml_model.py. The numbers come from
 ui_helpers.tonight_overview(), the same as on the Tonight page.
 Changed with Claude on 2 Dec 2026: the price curve ends where the plan ends (ui_helpers.plan_end(): where the ML
 forecast ends), and its legend only names the kinds of prices the curve shows.
+Later on 2 Dec 2026 (Cosmo: the app starts with an empty fleet): without vehicles, Home asks for the fleet and
+offers "Load the sample fleet" (ui_helpers.ask_for_fleet()).
 """
 
 from datetime import datetime, timedelta
@@ -20,7 +22,8 @@ import grafiken
 import modell
 from daten import TZ, database_ready, ml_forecast_until, published_until
 from design import badge, card, page_header, section
-from ui_helpers import charger_note, company, data_badges, fleet_plan, init_state, start_night, tonight_overview
+from ui_helpers import (ask_for_fleet, charger_note, company, data_badges, fleet_plan, init_state, no_fleet_yet,
+                        start_night, tonight_overview)
 
 # The lean version without the price curve: False. The team chooses (1 Dec 2026).
 SHOW_PRICE_CURVE = True
@@ -35,10 +38,13 @@ SUBTITLE = "Tonight at a glance. Everything else is in the menu on the left."
 plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:
     page_header(greeting, SUBTITLE, eyebrow)
-    with card("hero"):
-        st.markdown("### Add your vans to get tonight's plan")
-        st.markdown("VOLT plans each van's charging into the cheapest hours of the night.")
-        st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/arrow_forward:")
+    if no_fleet_yet():   # a new user: add your own vehicles or load the sample fleet
+        ask_for_fleet("home")
+    else:
+        with card("hero"):
+            st.markdown("### Fix the fleet table to get tonight's plan")
+            st.markdown("Some vehicles have empty or impossible values. The Fleet page says which.")
+            st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/arrow_forward:")
     st.stop()
 
 overview = tonight_overview(plan)

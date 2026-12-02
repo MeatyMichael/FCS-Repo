@@ -13,6 +13,8 @@ readiness), the charging schedule of the whole fleet with tonight's prices above
 cards (battery bar, charging window, kWh and cost, departure). The numbers are computed as before.
 Later on 1 Dec 2026 (with Claude): the numbers come from ui_helpers.tonight_overview(), which the new Home
 page uses too.
+Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
+(ui_helpers.ask_for_fleet()).
 """
 
 from datetime import datetime, timedelta
@@ -23,8 +25,8 @@ import streamlit as st
 import grafiken
 from daten import TZ
 from design import badge, card, kpi_row, page_header, section
-from ui_helpers import (charger_note, company, data_badges, fleet_plan, init_state, night_plans, set_battery,
-                        start_night, tonight_overview)
+from ui_helpers import (ask_for_fleet, charger_note, company, data_badges, fleet_plan, init_state, night_plans,
+                        no_fleet_yet, set_battery, start_night, tonight_overview)
 
 init_state()
 now = datetime.now(TZ)
@@ -38,8 +40,12 @@ eyebrow = f"{now:%A %d %B}" + (f" · {profile['company_name']}" if profile["comp
 plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:
     page_header(TITLE, INTRO, eyebrow)
-    st.info("Add your vans on the Fleet page, then tonight's plan appears here.", icon=":material/local_shipping:")
-    st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/arrow_forward:")
+    if no_fleet_yet():
+        ask_for_fleet("tonight")
+    else:
+        st.info("Some vehicles have empty or impossible values. Fix them on the Fleet page, then tonight's plan "
+                "appears here.", icon=":material/local_shipping:")
+        st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/arrow_forward:")
     st.stop()
 
 prices = plan["prices"]

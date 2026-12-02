@@ -433,3 +433,22 @@ def test_prices_page_shows_the_next_night():
     assert night["charging"].any()                  # the sample fleet charges tonight (green bars)
     words = " ".join(m.value for m in at.markdown)
     assert "The fleet charges tonight" in words
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_run_without_vans(monkeypatch, page):
+    """2 Dec 2026: a new database starts with an empty fleet; every page must still work."""
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    at = start_app()
+    at.switch_page(page).run()
+    assert not at.exception, at.exception
+
+
+def test_home_offers_the_sample_fleet(monkeypatch):
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    at = start_app()                                  # opens Home
+    assert "Add your fleet to start" in " ".join(m.value for m in at.markdown)
+    button(at, "Load the sample fleet").click().run()
+    assert not at.exception, at.exception
+    assert len(at.session_state.fleet) == 4
+    assert "Add your fleet to start" not in " ".join(m.value for m in at.markdown)

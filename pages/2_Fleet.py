@@ -13,6 +13,8 @@ with Claude): a third view to edit the day stop (a van comes back during the day
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py.
 Changed with Claude on 2 Dec 2026 (Cosmo: arrival and departure could be changed in two views): the view
 "Day stops" is gone; its two columns "Stop from" / "Stop until" (the day stop) are now in the view "Vehicles".
+Later on 2 Dec 2026 (with Claude): a "Delete a van" button (on a Mac the delete key does not delete rows in the
+table), and while there are no vehicles a button "Load the sample fleet" (a new database starts empty).
 """
 
 from datetime import datetime, time, timedelta
@@ -23,8 +25,8 @@ import streamlit as st
 from checks import check_fleet, check_vehicle_types
 from daten import KM_COLUMNS, TZ, get_fleet, get_vehicle_types, save_fleet, save_vehicle_types
 from design import badge, page_header
-from ui_helpers import (complete_rows, fleet_from_csv, fleet_overview, fleet_to_csv, init_state, route_kwh,
-                        type_renames, winter_mode_factors, with_types)
+from ui_helpers import (complete_rows, fleet_from_csv, fleet_overview, fleet_to_csv, init_state, load_sample,
+                        no_fleet_yet, route_kwh, type_renames, winter_mode_factors, with_types)
 
 init_state()
 types = get_vehicle_types()
@@ -82,6 +84,14 @@ def add_van():
     st.session_state.fleet = fleet
     start_editor_again()
     st.session_state.fleet_view = EDIT_VEHICLES   # open the view where the new van can be filled in
+
+
+def delete_vans():
+    """Delete the vans chosen in "Delete a van". Like a new van, this is only saved with Save changes."""
+    gone = st.session_state.pop("vans_to_delete", [])
+    st.session_state.fleet = st.session_state.fleet[~st.session_state.fleet["name"].isin(gone)].reset_index(drop=True)
+    start_editor_again()
+    st.session_state.fleet_message = f"Deleted {', '.join(gone)}. Press Save changes to keep it."
 
 
 # on_change: the edits so far go into the new view as well (see start_editor_again)
@@ -170,11 +180,22 @@ else:
         column_config=columns,
     )
     st.session_state.fleet = edited   # the other pages use the edited table at once, even before saving
-    tip = "Click a column name to sort. To delete a van, tick the box at the start of its row and press Delete."
+    tip = "Click a column name to sort. Changes count right away; Save changes keeps them."
 
-a1, a2 = st.columns([1, 4], vertical_alignment="center")
+a1, a2, a3 = st.columns([1, 1.1, 3], vertical_alignment="center")
 a1.button("Add a van", icon=":material/add:", on_click=add_van, width="stretch")
-a2.caption(tip)
+# Delete with a list of names: the tick box + Delete key of the table is easy to miss, and on a Mac the
+# delete key (Backspace) does not delete rows there
+with a2.popover("Delete a van", icon=":material/delete:", width="stretch"):
+    names = list(edited["name"].dropna())
+    st.multiselect("Which vehicles?", names, key="vans_to_delete", placeholder="Choose vehicles")
+    st.button("Delete", type="primary", on_click=delete_vans, disabled=not st.session_state.get("vans_to_delete"))
+a3.caption(tip)
+if no_fleet_yet():   # a new database starts without vehicles (2 Dec 2026)
+    s1, s2 = st.columns([1.2, 3], vertical_alignment="center")
+    s1.button("Load the sample fleet", type="primary", icon=":material/science:", on_click=load_sample,
+              width="stretch")
+    s2.caption("No vehicles yet. Add your own with Add a van, or try VOLT with 4 sample delivery vehicles.")
 
 # check_fleet() (checks.py) returns a list of messages; an empty list means all is fine.
 errors = check_fleet(edited, types)

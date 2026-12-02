@@ -11,6 +11,8 @@ Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of 
 "Live depot" like in the menu, with a badge that says the night is simulated.
 Removed with Claude on 2 Dec 2026 (team decision): the folded "Depot consumption, last 30 days" with simulated
 meter data. It was made up, and the plan, the savings and the forecast never used it.
+Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
+(ui_helpers.ask_for_fleet()).
 """
 
 from datetime import timedelta
@@ -20,7 +22,7 @@ import streamlit as st
 import grafiken
 from depot import changes, events_until, load_kw, soc_at, status_at, waits_for_charger
 from design import badge, card, page_header
-from ui_helpers import fleet_plan, init_state, start_night
+from ui_helpers import ask_for_fleet, fleet_plan, init_state, no_fleet_yet, start_night
 
 init_state()
 
@@ -29,6 +31,9 @@ init_state()
 plans = st.session_state.plans
 if not plans:
     page_header("Live depot", subtitle="A simulated night in your depot, hour by hour.")
+    if no_fleet_yet():   # no vehicles yet: add your own or load the sample fleet
+        ask_for_fleet("depot")
+        st.stop()
     plan = fleet_plan()   # the same plan as on the Plan page (None: the fleet table is not complete)
     with card("empty"):
         if plan is None:
