@@ -11,7 +11,7 @@ created with BuildDB.py's sample data, and the prices are made up (the
 sidebar says so).
 
 AI notice: Code created with Claude (Anthropic). The day stop columns and save_battery() added with Claude
-on 1 Dec 2026.
+on 1 Dec 2026. get_meter() (simulated meter data) removed with Claude on 2 Dec 2026 (team decision).
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
@@ -24,7 +24,7 @@ What the pages use:
     save_battery(vehicle_id, percent) -> one van's battery when it arrives (Tonight page)
     get_setting(key, default) / save_setting(key, value)
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
-    published_until(), data_source(), ml_forecast_until(), get_meter(typical_kwh, days)
+    published_until(), data_source(), ml_forecast_until()
     get_forecast_history()           -> all stored ML forecasts and the real prices (Forecast page)
     get_temperatures(start, end)     -> °C per hour from the table weather (winter mode)
 """
@@ -501,20 +501,3 @@ def save_charging_plan(blocks_of_van):
     connection.executemany("INSERT OR REPLACE INTO charging_plan VALUES (?, ?, ?, ?)", rows)
     connection.commit()
     connection.close()
-
-
-def get_meter(typical_kwh, days=30):
-    """Simulated meter data: kWh charged per van per night, last `days` days.
-
-    typical_kwh: dictionary van name -> kWh it usually charges per night.
-    """
-    today = datetime.now(TZ).date()
-    rows = []
-    for i, (name, typical) in enumerate(typical_kwh.items()):
-        rng = np.random.default_rng(1000 + i)  # fixed seed per van
-        for d in range(days, 0, -1):
-            day = today - timedelta(days=d)
-            # Saturday night: nothing to charge, no route on Sunday
-            kwh = 0.0 if day.weekday() == 5 else max(0.0, rng.normal(typical, typical * 0.15))
-            rows.append({"date": pd.Timestamp(day), "name": name, "kwh": round(kwh, 1)})
-    return pd.DataFrame(rows)

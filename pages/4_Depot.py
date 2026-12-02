@@ -9,6 +9,8 @@ Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says s
 back yet says "On the road", and the button on the empty page is called "Start tonight" like everywhere.
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py, called
 "Live depot" like in the menu, with a badge that says the night is simulated.
+Removed with Claude on 2 Dec 2026 (team decision): the folded "Depot consumption, last 30 days" with simulated
+meter data. It was made up, and the plan, the savings and the forecast never used it.
 """
 
 from datetime import timedelta
