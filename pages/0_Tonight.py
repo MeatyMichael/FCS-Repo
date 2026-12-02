@@ -27,8 +27,8 @@ import streamlit as st
 import grafiken
 from daten import TZ
 from design import badge, card, kpi_row, page_header, section
-from ui_helpers import (ask_for_fleet, charger_note, company, data_badges, fleet_plan, init_state, night_plans,
-                        no_fleet_yet, set_battery, start_night, tonight_overview)
+from ui_helpers import (ask_for_fleet, charger_note, charging_windows, company, data_badges, fleet_plan, init_state,
+                        night_plans, no_fleet_yet, set_battery, start_night, tonight_overview)
 
 init_state()
 now = datetime.now(TZ)
@@ -68,8 +68,7 @@ page_header(TITLE, INTRO, eyebrow, status=data_badges(prices) + " " + plan_statu
 # --- Four key figures --------------------------------------------------------------------------
 share = saved_tonight / on_arrival if on_arrival > 0 and saved_tonight > 0 else 0
 ready = len(vehicles) - len(problems)
-window = (f"{charging_hours[0]:%H:%M}–{charging_hours[-1] + timedelta(hours=1):%H:%M}" if charging_hours
-          else "No charging needed")
+window = charging_windows(charging_hours) if charging_hours else "No charging needed"   # e.g. "23:00–00:00"
 kpi_row([
     dict(label="Charging cost tonight", value=f"CHF {chf_tonight:.2f}",
          note=f"CHF {on_arrival:.2f} on arrival",

@@ -11,7 +11,7 @@ The pipeline is the same as in the notebook: local-time grid, fixed weather and
 calendar features, asinh/MAD price scaling, prediction of the change vs. the last
 known day. Only the evaluation is left out.
 
-Run after BuildDB_v2.py (after approx. 13:00, when tomorrow's prices are known):
+Run after BuildDB.py (after approx. 13:00, when tomorrow's prices are known):
     python ml_model.py
 Before 13:00 the last known day is today, so the script predicts tomorrow and the
 day after instead.
@@ -43,7 +43,7 @@ import pandas as pd
 # Settings
 # ---------------------------------------------------------------------------
 DATABASE = "electricity_prices.db"
-TIME_FORMAT = "%Y-%m-%d %H:%M"          # same format as in BuildDB_v2.py
+TIME_FORMAT = "%Y-%m-%d %H:%M"          # same format as in BuildDB.py
 HORIZONS = (2, 3)                       # days after the issue date
 WINDOW_DAYS = 365                       # training window, as in the walk-forward
 
@@ -75,7 +75,7 @@ def load_data():
     with sqlite3.connect(DATABASE) as connection:
         data = pd.read_sql("SELECT * FROM ml_data", connection)
         prices_de = pd.read_sql("SELECT time_utc, price_rp_kwh FROM prices_de", connection)
-    # German prices only have UTC times: derive Swiss local time the same way as BuildDB_v2
+    # German prices only have UTC times: derive Swiss local time the same way as BuildDB.py
     # (convert UTC -> Zurich time, then drop the time-zone info so both tables match)
     prices_de["time_local"] = (pd.to_datetime(prices_de["time_utc"], utc=True)
                                .dt.tz_convert("Europe/Zurich").dt.tz_localize(None))
@@ -304,7 +304,7 @@ def forecast(issue=None):
     missing = today[today[FEATURES].isna().any(axis=1)]
     if not missing.empty:
         raise ValueError(f"Features missing for {missing['target'].dt.date.unique()}: "
-                         "run BuildDB_v2.py first (prices or weather forecast not available).")
+                         "run BuildDB.py first (prices or weather forecast not available).")
 
     parts = []
     for h in HORIZONS:

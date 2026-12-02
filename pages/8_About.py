@@ -24,7 +24,7 @@ STEPS = [
     (":material/insights: **2 · Forecast**",
      "Our own machine-learning model (LightGBM) predicts the prices of the two days after that."),
     (":material/battery_charging_full: **3 · Plan**",
-     "A linear program plans every van until the end of day 3: the cheapest hours, and before "
+     "A linear program plans every van as far as the prices and the forecast reach (up to 3 days): the cheapest hours, and before "
      "every departure its next tour plus a reserve in the battery."),
     (":material/ev_station: **4 · Depot**",
      "Simulated chargers show what each van is doing and send a notification when it changes."),
@@ -61,4 +61,4 @@ st.markdown(
 
 st.subheader("Who made it")
 st.markdown("A group project in Fundamentals and Methods of Computer Science at the "
-            "University of St. Gallen (HSG), the group consists of Pauline Lily Schneider, Michael Brauss, Bianca Burri, Enya Guntli, and Cosmo Leander Flury , fall 2026.")
+            "University of St. Gallen (HSG), fall 2026. The group: Pauline Lily Schneider, Michael Brauss, Bianca Burri, Enya Guntli and Cosmo Leander Flury.")

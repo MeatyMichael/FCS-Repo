@@ -216,7 +216,7 @@ def reload_from_database():
 # Summary in one sentence
 vans = complete_rows(with_types(edited, types))
 winter_text = f", +{factor - 1:.0%} for {temperature:.0f} °C" if factor > 1 else ""
-st.markdown(f"**{len(vans)} vans.** {tomorrow:%A}'s routes need "
+st.markdown(f"**{len(vans)} vehicle{'s' if len(vans) != 1 else ''}.** {tomorrow:%A}'s routes need "
             f"**{route_kwh(vans, tomorrow).sum() * factor:.0f} kWh** (km × what the vehicle type uses{winter_text}).")
 # Save to the database
 complete = complete_rows(edited)

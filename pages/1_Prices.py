@@ -64,7 +64,8 @@ kpi_row([
     dict(label="When all vans are back", value=f"{first['rp_kwh']:.1f} Rp.", note=f"per kWh at {first['ts']:%H:%M}",
          help="The price when all vans are back and charging on arrival would start."),
     dict(label="Waiting saves", value=f"{max(difference, 0):.1f} Rp.",
-         note="per kWh, cheapest hour against arrival" if difference >= 0.5 else "Tonight the price hardly changes",
+         note=f"per kWh, {best['ts']:%H:%M} instead of {first['ts']:%H:%M}" if difference >= 0.5
+         else "Tonight the price hardly changes",
          help="Waiting for the cheap hours is what the plan does."),
     dict(label="Average tonight", value=f"{tonight['rp_kwh'].mean():.1f} Rp.",
          note=f"per kWh, {arrive:02d}:00–{leave:02d}:00"),

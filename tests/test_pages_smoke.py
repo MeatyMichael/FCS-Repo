@@ -176,7 +176,7 @@ def test_home_is_the_start_page():
     """The app opens on Home (1 Dec 2026): one answer, the start button, and the same numbers as the other pages."""
     at = start_app()
     assert not at.exception, at.exception
-    assert any(m.value.startswith("Charge from ") for m in at.markdown)       # the gradient card (2 Dec 2026)
+    assert any(m.value.startswith("Charge ") and "–" in m.value for m in at.markdown)   # the gradient card
     assert any(b.label == "Start tonight" for b in at.button)
     home = kpis(at)
     at.switch_page("pages/0_Tonight.py").run()
@@ -377,6 +377,19 @@ def test_ring_shows_the_share():
     assert design.kpi_icon("Something new") is None
 
 
+def test_new_logo_is_cut_out():
+    """Cosmo's new logo (2 Dec 2026): images/icon.png is a square picture with transparent rounded corners,
+    used for the sidebar, the closed sidebar and the browser tab."""
+    from PIL import Image
+    picture = Image.open(Path(APP).parent / "images" / "icon.png").convert("RGBA")
+    width, height = picture.size
+    assert width == height
+    assert picture.getpixel((0, 0))[3] == 0 and picture.getpixel((width - 1, height - 1))[3] == 0  # corners
+    assert picture.getpixel((width // 2, height // 2))[3] == 255                                 # the logo
+    app_code = Path(APP).read_text(encoding="utf-8")
+    assert 'page_icon=str(IMAGES / "icon.png")' in app_code and 'st.logo(IMAGES / "icon.png"' in app_code
+
+
 def test_charging_is_blue_in_every_chart():
     """Cosmo, 2 Dec 2026: every charging bar in our blue tone (the blue-to-teal gradient of the cards)."""
     import matplotlib
@@ -405,6 +418,17 @@ def test_walkthrough_counts_what_is_done(monkeypatch):
     at = start_app()
     html = " ".join(h.proto.body for h in at.get("html"))
     assert "1 of 3 done" in html and 'class="step-mark done"' in html
+
+
+def test_charging_windows_do_not_join_separate_hours():
+    """Review 2 Dec 2026: 23:00 and 03:00 are two windows, not "23:00 to 04:00"."""
+    from datetime import datetime, timedelta
+    from ui_helpers import charging_windows
+    night = datetime(2026, 12, 2, 23)
+    hour = timedelta(hours=1)
+    assert charging_windows([night, night + 4 * hour]) == "23:00–00:00 and 03:00–04:00"
+    assert charging_windows([night, night + hour, night + 2 * hour]) == "23:00–02:00"
+    assert charging_windows([night - hour, night + hour, night + 3 * hour]) == "in 3 windows between 22:00 and 03:00"
 
 
 def switch_page_script():
