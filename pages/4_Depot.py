@@ -16,10 +16,9 @@ from datetime import timedelta
 import streamlit as st
 
 import grafiken
-from daten import KM_COLUMNS, get_meter, get_vehicle_types
 from depot import changes, events_until, load_kw, soc_at, status_at, waits_for_charger
 from design import badge, card, page_header
-from ui_helpers import complete_rows, fleet_plan, init_state, start_night, with_types
+from ui_helpers import fleet_plan, init_state, start_night
 
 init_state()
 
@@ -180,13 +179,3 @@ def live_depot():
 
 
 live_depot()
-
-# Simulated electricity meter (Salman asked for simulated consumption data)
-with st.expander("Depot consumption, last 30 days (simulated meter data)", icon=":material/bolt:"):
-    # A van charges about what its average route uses (Monday to Saturday)
-    vans = complete_rows(with_types(st.session_state.fleet, get_vehicle_types()))
-    average_kwh = vans[KM_COLUMNS[:6]].mean(axis=1) * vans["consumption_kwh_100km"] / 100
-    typical_kwh = dict(zip(vans["name"], average_kwh))
-    meter = get_meter({p["name"]: typical_kwh.get(p["name"], 20) for p in plans})
-    st.altair_chart(grafiken.consumption_chart(meter), width="stretch")
-    st.caption("Simulated meter data (fixed random seed), based on each vehicle's average route.")
