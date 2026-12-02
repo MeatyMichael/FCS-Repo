@@ -11,6 +11,8 @@ forms, so it does not depend on Streamlit's internal class names.
 Changed with Claude on 2 Dec 2026 (Cosmo's mockup): a dark sidebar with the open page as a blue-teal pill
 (highlight_page()), the gradient card at the top of Home (key "hero", ring()), and an icon on a tinted square
 above every key figure (KPI_ICONS).
+Later on 2 Dec 2026 (Cosmo: make the sidebar stand out): a deep blue gradient with a shadow, light blue
+icons; the set-up steps of Home (.step-mark).
 """
 
 import base64
@@ -87,11 +89,22 @@ def card_colour():
 def apply_style():
     """The CSS of the whole app. app.py calls it once per run, before the page is drawn."""
     card = card_colour()
+    # The sidebar: a deep blue gradient (lighter in dark mode, so it still stands out from the dark page)
+    side_top, side_bottom = ("#1B3A63", "#101F36") if dark_mode() else ("#14315A", "#0B1A30")
     st.html(f"""<style>
     /* Cards: every container with a key that starts with "card", and every form, is white (dark blue in dark mode) */
     [class*="st-key-card"], [data-testid="stForm"] {{ background-color: {card}; }}
     /* A compact sidebar, about 240 px wide */
     section[data-testid="stSidebar"] {{ width: 15rem !important; min-width: 15rem !important; }}
+    /* The sidebar stands out (Cosmo, 2 Dec 2026): a deep blue gradient, a soft shadow to the right,
+       light blue icons, and a light background under the link the mouse points at */
+    section[data-testid="stSidebar"] {{
+        background: linear-gradient(180deg, {side_top} 0%, {side_bottom} 100%) !important;
+        box-shadow: 6px 0 26px rgba(8, 24, 48, 0.22); border-right: 1px solid rgba(120, 170, 235, 0.16); }}
+    section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{
+        color: #8DBAF5; }}
+    section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{
+        background: rgba(255, 255, 255, 0.08); border-radius: 10px; }}
     /* The small headings of the menu, e.g. OPERATIONS, and the buttons under Settings aligned like the links */
     [class*="st-key-menu-"] [data-testid="stCaptionContainer"] {{
         text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; font-size: 0.68rem;
@@ -108,12 +121,18 @@ def apply_style():
     .kpi-icon {{ font-family: "Material Symbols Rounded"; font-size: 21px; line-height: 1; width: 38px;
         height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; }}
     [data-testid="stElementContainer"]:has(.kpi-icon) {{ margin-bottom: -0.35rem; }}
+    /* The number of a set-up step on Home (a tick once done) */
+    .step-mark {{ width: 36px; height: 36px; border-radius: 50%; background: {GRADIENT}; color: #FFFFFF;
+        font-weight: 700; font-size: 1rem; display: flex; align-items: center; justify-content: center; }}
+    .step-mark.done {{ background: rgba(32, 164, 106, 0.14); color: {ICON_COLOURS["good"][0]};
+        font-family: "Material Symbols Rounded"; font-size: 22px; font-weight: 400; }}
     /* Home: the gradient card with tonight's answer, white text on blue-teal (2 Dec 2026, Cosmo's mockup) */
     [class*="st-key-hero"] {{ background: {GRADIENT}; border-radius: 20px; padding: 1.6rem 1.9rem;
         box-shadow: 0 14px 34px rgba(40, 120, 227, 0.28); }}
     [class*="st-key-hero"] p, [class*="st-key-hero"] h1, [class*="st-key-hero"] h2,
     [class*="st-key-hero"] [data-testid="stCaptionContainer"] {{ color: #FFFFFF !important; }}
     [class*="st-key-hero"] h1 {{ font-size: 2.9rem; font-weight: 750; letter-spacing: -0.02em; padding: 0; }}
+    [class*="st-key-hero"] h2 {{ font-size: 2.1rem; font-weight: 720; letter-spacing: -0.01em; padding: 0.1rem 0; }}
     [class*="st-key-hero"] [data-testid="stCaptionContainer"] p {{ opacity: 0.85; font-size: 0.9rem; }}
     [class*="st-key-hero"] .pill {{ display: inline-block; background: rgba(255, 255, 255, 0.18);
         border-radius: 999px; padding: 0.3rem 0.85rem; font-size: 0.85rem; color: #FFFFFF; }}
@@ -125,6 +144,7 @@ def apply_style():
     @media (max-width: 640px) {{
         [class*="st-key-hero"] {{ padding: 1.2rem 1.2rem; }}
         [class*="st-key-hero"] h1 {{ font-size: 2.1rem; }}
+        [class*="st-key-hero"] h2 {{ font-size: 1.6rem; }}
         [class*="st-key-hero"] .ring img {{ width: 120px; height: 120px; }}
     }}
     [class*="st-key-hero"] button[kind="secondary"] {{ background: transparent;
@@ -148,7 +168,7 @@ def highlight_page(url_path):
     """
     link = f'section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][href="{url_path}"]'
     st.html(f"""<style>
-    {link} {{ background: {GRADIENT}; border-radius: 10px; }}
+    {link} {{ background: {GRADIENT}; border-radius: 10px; box-shadow: 0 6px 16px rgba(31, 191, 169, 0.28); }}
     {link} p, {link} span {{ color: #FFFFFF !important; font-weight: 600; }}
     </style>""")
 

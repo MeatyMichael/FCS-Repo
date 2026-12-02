@@ -377,6 +377,36 @@ def test_ring_shows_the_share():
     assert design.kpi_icon("Something new") is None
 
 
+def test_charging_is_blue_in_every_chart():
+    """Cosmo, 2 Dec 2026: every charging bar in our blue tone (the blue-to-teal gradient of the cards)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import grafiken
+    for upright in (False, True):
+        stops = grafiken.charging_fill(upright).to_dict()["stops"]
+        assert stops[0]["color"] == "#1D5FD8" and stops[-1]["color"] == grafiken.TEAL
+    fig, ax = plt.subplots()
+    bars = ax.bar([0, 1, 2], [30, 20, 40])
+    limits = ax.get_xlim(), ax.get_ylim()
+    grafiken.gradient_bars(ax, [bars[1]])                    # the Prices page: one charging hour
+    assert (ax.get_xlim(), ax.get_ylim()) == limits           # the axes do not move to the picture
+    assert len(ax.images) == 1 and bars[1].get_facecolor()[3] == 0
+    plt.close(fig)
+
+
+def test_walkthrough_counts_what_is_done(monkeypatch):
+    """The set-up steps in the new look (2 Dec 2026): a welcome card that counts the steps already done."""
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    at = start_app()
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "0 of 3 done" in html and html.count('class="step-mark"') == 3
+    daten.save_setting("company_name", "Example AG")
+    at = start_app()
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "1 of 3 done" in html and 'class="step-mark done"' in html
+
+
 def switch_page_script():
     """A tiny app with only the switch (AppTest cannot click widgets of app.py's sidebar after the first run)."""
     import design
@@ -470,8 +500,18 @@ def test_pages_run_without_vans(monkeypatch, page):
 def test_home_offers_the_sample_fleet(monkeypatch):
     monkeypatch.setattr(daten, "START_EMPTY", True)
     at = start_app()                                  # opens Home
-    assert "Add your fleet to start" in " ".join(m.value for m in at.markdown)
+    words = " ".join(m.value for m in at.markdown)
+    assert "Get started in 3 steps" in words and words.count("Step ") == 3     # nothing done yet
     button(at, "Load the sample fleet").click().run()
     assert not at.exception, at.exception
     assert len(at.session_state.fleet) == 4
-    assert "Add your fleet to start" not in " ".join(m.value for m in at.markdown)
+    assert "Get started in 3 steps" not in " ".join(m.value for m in at.markdown)
+
+
+def test_set_up_steps_tick_off_what_is_done(monkeypatch):
+    """2 Dec 2026 (Cosmo): step 1 company, step 2 tariff, step 3 vehicles; a saved company counts as done."""
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    daten.save_setting("company_name", "Example AG")
+    at = start_app()
+    words = " ".join(m.value for m in at.markdown)
+    assert "Saved: Example AG" in words and words.count("Step ") == 2

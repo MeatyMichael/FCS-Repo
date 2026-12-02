@@ -13,6 +13,7 @@ Removed with Claude on 2 Dec 2026 (team decision): the folded "Depot consumption
 meter data. It was made up, and the plan, the savings and the forecast never used it.
 Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
 (ui_helpers.ask_for_fleet()).
+Changed with Claude on 2 Dec 2026 (Cosmo: every charging bar in our blue tone): the caption of the timeline.
 """
 
 from datetime import timedelta
@@ -172,7 +173,7 @@ def live_depot():
     # The whole night as a timeline
     st.subheader("Tonight's plan")
     st.altair_chart(grafiken.timeline_chart(plans, clock), width="stretch")
-    st.caption("Grey: plugged in. Green: when each vehicle charges. Blue line: the simulated time.")
+    st.caption("Grey: plugged in. Blue-teal bars: when each vehicle charges. Thin blue line: the simulated time.")
 
     # Notifications, newest first, like the notification centre of a phone.
     # events_until() works them out from the plans, so "Reset" empties the list by itself.

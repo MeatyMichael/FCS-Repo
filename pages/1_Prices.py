@@ -15,7 +15,9 @@ Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): page header, four k
 instead of the answer box, and the hour row and the day chart in white cards (design.py).
 Changed with Claude on 2 Dec 2026 (Cosmo's idea: only the coming night matters): instead of choosing Today or
 Tomorrow, one chart of the next night across midnight. Published prices are solid bars, hours the exchange has
-not published yet (ML forecast, ≈) are light and hatched, green = the hours the plan really charges.
+not published yet (ML forecast, ≈) are light and hatched, blue = the hours the plan really charges.
+Changed with Claude on 2 Dec 2026 (Cosmo: every charging bar in our blue tone): the charging hours are blue,
+the published ones with the blue-to-teal gradient of the other charts (grafiken.gradient_bars()).
 """
 from datetime import datetime, timedelta
 
@@ -119,13 +121,13 @@ night_card = card("next-night")
 
 # The hours run over midnight (20, 21, ..., 23, 0, 1, ...), so the bars stand on 0, 1, 2, ... instead of the hour
 night["x"] = range(len(night))
-# One colour per bar (list comprehension): green = the fleet charges in this hour, grey = it does not
-night["colour"] = [grafiken.GREEN if charging else grafiken.GREY for charging in night["charging"]]
+# One colour per bar (list comprehension): blue = the fleet charges in this hour, grey = it does not
+night["colour"] = [grafiken.BLUE if charging else grafiken.GREY for charging in night["charging"]]
 published = night[~night["is_forecast"]]
 forecast = night[night["is_forecast"]]
 
 fig, ax = plt.subplots(figsize=(10, 3.2))
-ax.bar(published["x"], published["rp_kwh"], color=published["colour"])
+published_bars = ax.bar(published["x"], published["rp_kwh"], color=published["colour"])
 # Not published yet: the same colour but light (30 %) and hatched, with ≈ on top like in the hour row above
 ax.bar(forecast["x"], forecast["rp_kwh"], color=[to_rgba(c, 0.3) for c in forecast["colour"]],
        edgecolor=list(forecast["colour"]), hatch="///", linewidth=0)
@@ -147,6 +149,10 @@ show_now = not started.empty and now < night["ts"].iloc[-1] + timedelta(hours=1)
 if show_now:
     ax.axvline(started["x"].iloc[-1] - 0.5 + now.minute / 60, color=grafiken.BLUE, linewidth=1.5)
 
+# Since 2 Dec 2026 (with Claude): the published hours in which the fleet charges get the blue-to-teal gradient of
+# the other charts (grafiken.gradient_bars()), after all bars are drawn
+grafiken.gradient_bars(ax, [bar for bar, charging in zip(published_bars, published["charging"]) if charging])
+
 # One label per hour, e.g. "17"; the first hour and midnight also get the weekday ("00" and "Thu" below it)
 labels = [f"{ts:%H}\n{ts:%a}" if i == 0 or ts.hour == 0 else f"{ts:%H}" for i, ts in enumerate(night["ts"])]
 ax.set_xticks(night["x"], labels)
@@ -162,7 +168,7 @@ if not forecast.empty:
     legend.append(Patch(facecolor=to_rgba(grafiken.GREY, 0.3), edgecolor=grafiken.GREY, hatch="///",
                         linewidth=0, label=forecast_label))
 if night["charging"].any():
-    legend.append(Patch(color=grafiken.GREEN, label="the fleet charges"))
+    legend.append(Patch(color=grafiken.BLUE, label="the fleet charges"))
 legend.append(Patch(color=grafiken.BLUE, alpha=0.1, label="all vans in the depot"))
 if show_now:
     legend.append(Line2D([], [], color=grafiken.BLUE, linewidth=1.5, label="now"))
@@ -175,14 +181,14 @@ plt.close(fig)                # free the memory of the figure after showing it
 
 # The same in words, e.g. "The fleet charges tonight: 23:00–00:00, ≈01:00–04:00"
 if plan is None:
-    night_card.caption("The green hours appear when the fleet table has no mistakes (Fleet page).")
+    night_card.caption("The blue hours appear when the fleet table has no mistakes (Fleet page).")
 elif not night["charging"].any():
     night_card.markdown("Tonight no van needs to charge.")
 else:
     # sessions() from ladeplanung.py groups hours in a row: [(start, end, kWh, forecast), ...]
     blocks = sessions(list(night["ts"]), list(night["charging"].astype(float)), list(night["is_forecast"]))
     blocks_text = ", ".join(f"{'≈' if fc else ''}{begin:%H:%M}–{end:%H:%M}" for begin, end, _, fc in blocks)
-    night_card.markdown(f"The fleet charges tonight: **{blocks_text}** (green, the plan of the Tonight page). "
+    night_card.markdown(f"The fleet charges tonight: **{blocks_text}** (blue, the plan of the Tonight page). "
                         "Blue background: all vans are in the depot.")
 
 st.caption(f"All vans are in the depot from {arrive:02d}:00 to {leave:02d}:00 (from the Fleet page). "

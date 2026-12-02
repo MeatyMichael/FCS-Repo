@@ -10,9 +10,12 @@ ui_helpers.tonight_overview(), the same as on the Tonight page.
 Changed with Claude on 2 Dec 2026: the price curve ends where the plan ends (ui_helpers.plan_end(): where the ML
 forecast ends), and its legend only names the kinds of prices the curve shows.
 Later on 2 Dec 2026 (Cosmo: the app starts with an empty fleet): without vehicles, Home asks for the fleet and
-offers "Load the sample fleet" (ui_helpers.ask_for_fleet()).
+offers "Load the sample fleet" (ui_helpers.ask_for_fleet()). Later (Cosmo): as three set-up steps (company,
+tariff, vehicles) that tick themselves off.
 Redesigned with Claude on 2 Dec 2026 (Cosmo's mockup): the answer in a blue-teal card with a ring (how much less
 than charging on arrival), four key figures with icons, and "When each vehicle charges" (grafiken.vehicle_timeline()).
+Later on 2 Dec 2026 (Cosmo): the set-up steps in the same look (a blue-teal welcome card and one card
+per step, ui_helpers.set_up_steps()); the hours the fleet charges are blue-teal like in every chart.
 """
 
 from datetime import datetime, timedelta
@@ -41,7 +44,7 @@ plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:
     page_header(greeting, SUBTITLE, eyebrow)
     if no_fleet_yet():   # a new user: add your own vehicles or load the sample fleet
-        ask_for_fleet("home")
+        ask_for_fleet("home", steps=True)   # step 1 company, step 2 tariff, step 3 vehicles
     else:
         with card("hero"):
             st.markdown("### Fix the fleet table to get tonight's plan")
@@ -161,7 +164,7 @@ if SHOW_PRICE_CURVE:
         # The legend names only what the curve shows: last week's prices appear only without a new forecast
         shown = prices[(prices["ts"] >= domain[0]) & (prices["ts"] < domain[1])]
         stand_in = shown["is_forecast"] & (shown["ts"] > ml_until if ml_until is not None else True)
-        legend = [":green[■] the fleet charges", ":gray[━] published by the exchange"]
+        legend = [":blue[■] the fleet charges", ":gray[━] published by the exchange"]
         if (shown["is_forecast"] & ~stand_in).any():
             legend.append(":blue[╍] ML forecast")
         if stand_in.any():

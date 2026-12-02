@@ -19,7 +19,10 @@ forecast covers the next two days): data_badges() shows the ML forecast and last
 Changed with Claude on 2 Dec 2026 (Cosmo: the plan should stop where the ML forecast ends, not plan charging with
 last week's prices after it): plan_end() decides how far fleet_plan() looks ahead.
 Added with Claude on 2 Dec 2026 (Cosmo: start with an empty fleet, with a button for the sample): no_fleet_yet(),
-load_sample() and ask_for_fleet().
+load_sample() and ask_for_fleet(). Later that day (Cosmo): on Home, ask_for_fleet(steps=True) shows three set-up
+steps (company, tariff, vehicles) and ticks off the ones already done.
+Changed with Claude on 2 Dec 2026 (Cosmo's mockup): set_up_steps() as a blue-teal welcome card with one card
+per step.
 """
 
 from datetime import datetime, time, timedelta
@@ -92,11 +95,15 @@ def load_sample():
     st.session_state.plans = []                  # a night started with the old fleet no longer fits
 
 
-def ask_for_fleet(page):
+def ask_for_fleet(page, steps=False):
     """What a page shows while there are no vehicles: add your own or load the sample (2 Dec 2026, Cosmo).
 
     page: a short unique name for the keys, e.g. "home".
+    steps: True on Home: the three set-up steps (company, tariff, vehicles) instead of the short version.
     """
+    if steps:
+        set_up_steps(page)
+        return
     with card(f"no-fleet-{page}"):
         st.markdown("### Add your fleet to start")
         st.markdown("VOLT plans each vehicle's charging into the cheapest hours of the night. For that it needs "
@@ -106,6 +113,55 @@ def ask_for_fleet(page):
         left.button("Load the sample fleet", type="primary", icon=":material/science:", on_click=load_sample,
                     key=f"sample-{page}", width="stretch")
         right.page_link("pages/2_Fleet.py", label="Add your own vehicles", icon=":material/add:")
+
+
+def set_up_steps(page):
+    """Home for a new user: three steps to set up VOLT, each with a link or button (2 Dec 2026, Cosmo).
+
+    A step that is already done gets a green tick. Steps 1 and 2 have example values, so only
+    step 3 (the vehicles) is needed before Home shows tonight's plan.
+    In the look of Cosmo's mockup (later on 2 Dec): a blue-teal welcome card, then one card per step.
+    """
+    profile = company()
+    tariff = chosen_tariff()
+    name = profile["company_name"]
+    chargers = st.session_state.chargers
+    has_tariff = tariff["source"] != "PLACEHOLDER"
+    with st.container(key=f"hero-welcome-{page}"):     # "hero" = the blue-teal card of design.py
+        st.caption("Welcome to VOLT")
+        st.markdown("## Get started in 3 steps")
+        st.markdown("VOLT plans each vehicle's charging into the cheapest hours of the night. Steps 1 and 2 "
+                    "have example values, so you can also start with step 3 right away.")
+        st.html(f'<span class="pill">{int(bool(name)) + int(has_tariff)} of 3 done</span>')
+    columns = st.columns(3, gap="medium")
+
+    def step(number, done, title, text):
+        """One step in its own card: the number (a tick once done), the title and the text.
+        Returns the card, for the button or link of the step."""
+        box = card(f"step-{number}-{page}", columns[number - 1], height="stretch")
+        mark = '<div class="step-mark done">check</div>' if done else f'<div class="step-mark">{number}</div>'
+        box.html(mark)
+        box.markdown(f"**{title}** {badge('Done', 'good', 'check')}" if done else f"**Step {number} · {title}**")
+        box.markdown(text)
+        return box
+
+    action = step(1, bool(name), "Your company",
+                  f"Saved: {name}, {chargers} chargers in the depot." if name else
+                  f"Your company's name and how many chargers the depot has (now {chargers}).")
+    action.page_link("pages/7_Company.py", label="Company", icon=":material/store:")
+
+    action = step(2, has_tariff, "Your electricity tariff",
+                  f"What you pay on top of the exchange price. Now: “{tariff['name']}”, "
+                  f"{describe_tariff(tariff)}. Choose another one in the sidebar under Tariff, "
+                  "or enter your own on the Company page.")
+    action.page_link("pages/7_Company.py", label="Tariffs", icon=":material/payments:")
+
+    action = step(3, False, "Your vehicles",
+                  "Add your own vehicles on the Fleet page, or try VOLT with a sample fleet of 4 delivery "
+                  "vehicles (you can change or delete them later). Then Home shows tonight's plan.")
+    action.button("Load the sample fleet", type="primary", icon=":material/science:", on_click=load_sample,
+                  key=f"sample-{page}", width="stretch")
+    action.page_link("pages/2_Fleet.py", label="Add your own vehicles", icon=":material/add:")
 
 
 def winter_mode_factors(start, end):
