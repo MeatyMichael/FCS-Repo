@@ -9,6 +9,7 @@ Added with Claude on 1 Dec 2026: hour_strip(), the small row of hours on each ca
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the colours of the VOLT design system
 (design.py), night_price_chart() and battery_bar() for the Tonight page, a departure mark on the
 timeline, and a calmer hour-by-hour chart (legend under it, clearer price line).
+Added with Claude on 2 Dec 2026 (Cosmo's mockup): vehicle_timeline(), the blue-teal charging bars of Home.
 """
 
 import altair as alt
@@ -27,6 +28,7 @@ VAN_COLOURS = [BLUE, "#5B6B7F", "#7DB3F0", "#8B6CC9", "#2A9DA8", "#B0BCC8"]
 
 
 # The charts let the page or the card shine through (the theme would paint them in the page colour)
+TEAL = "#1FBFA9"     # the end of the blue-teal gradient (design.py), since 2 Dec 2026
 BACKGROUND = "transparent"
 # Room for the names on the left of the timeline (and the price axis above it), in pixels
 LABEL_ROOM = 104
@@ -375,3 +377,42 @@ def price_curve(prices, charging, domain, ml_until=None, now=None):
         layers.append(alt.Chart(pd.DataFrame({"now": _local([now])})).mark_rule(
             color=BLUE, strokeWidth=1.5, strokeDash=[2, 2]).encode(x=alt.X("now:T", scale=scale_x)))
     return alt.layer(*layers).properties(background=BACKGROUND, height=230)
+
+
+def vehicle_timeline(rows, domain):
+    """Home (2 Dec 2026, Cosmo's mockup): one row per vehicle, a light track for the night and a blue-teal bar
+    for each time it charges, with its kWh and cost above the right end of the track (there it also fits on a phone).
+
+    rows: one dictionary per vehicle: name, sessions [(start, end, kWh, forecast), ...] and label
+    (e.g. "36 kWh · CHF 12.91"). domain: (first, last) of the time axis, e.g. 16:00 to 08:00.
+    """
+    first, last = _local(list(domain))
+    names = [row["name"] for row in rows]
+    scale_x = alt.Scale(domain=[_vega_time(first), _vega_time(last)])
+    x_axis = alt.Axis(format="%H:%M", grid=False, domain=False, ticks=False, labelColor=LINE, tickCount=5,
+                      labelPadding=8)
+    y = alt.Y("name:N", sort=names, title=None,
+              axis=alt.Axis(domain=False, ticks=False, labelFontWeight=600, labelPadding=12, labelLimit=110))
+    track = pd.DataFrame({"name": names, "start": first, "end": last})
+    bars = pd.DataFrame([{"name": row["name"], "start": start, "end": end, "kwh": kwh}
+                         for row in rows for start, end, kwh, _ in row["sessions"]],
+                        columns=["name", "start", "end", "kwh"])
+    bars = bars.assign(start=_local(bars["start"]).values, end=_local(bars["end"]).values)
+    labels = pd.DataFrame({"name": names, "label": [row["label"] for row in rows], "at": last})
+    # A gradient from blue to teal inside every bar (Vega-Lite fills a mark with it, like CSS)
+    blue_teal = alt.Gradient(gradient="linear", x1=0, x2=1, y1=0, y2=0,
+                             stops=[alt.GradientStop(color=BLUE, offset=0), alt.GradientStop(color=TEAL, offset=1)])
+    layers = [
+        alt.Chart(track).mark_bar(color=IDLE, cornerRadius=7, size=14).encode(
+            x=alt.X("start:T", title=None, scale=scale_x, axis=x_axis), x2="end:T", y=y),
+        alt.Chart(bars).mark_bar(color=blue_teal, cornerRadius=7, size=14).encode(
+            x=alt.X("start:T", scale=scale_x), x2="end:T", y=y,
+            tooltip=[alt.Tooltip("name:N", title="Vehicle"), alt.Tooltip("start:T", title="From", format="%H:%M"),
+                     alt.Tooltip("end:T", title="Until", format="%H:%M"),
+                     alt.Tooltip("kwh:Q", title="kWh", format=".1f")]),
+        # kWh and cost just above the right end of the track
+        alt.Chart(labels).mark_text(align="right", baseline="bottom", dy=-10, color=LINE, fontSize=11.5).encode(
+            x=alt.X("at:T", scale=scale_x), y=y, text="label:N"),
+    ]
+    return alt.layer(*layers).properties(background=BACKGROUND, height=46 * len(rows),
+                                         padding={"left": 0, "top": 8, "right": 4, "bottom": 0})

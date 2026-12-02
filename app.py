@@ -17,6 +17,8 @@ Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): a compact menu with
 Settings, and the CSS of the design system (design.apply_style()).
 Later on 1 Dec 2026 (with Claude): the new Home page (pages/00_Home.py) at the top of the menu is the start page,
 "About" stands alone at the bottom left, and a switch "Dark mode" under Settings (design.dark_mode_switch()).
+Changed with Claude on 2 Dec 2026 (Cosmo's mockup): dark navy sidebar, the logo with white letters and the open
+page as a blue-teal pill (design.highlight_page()).
 """
 import threading
 from datetime import datetime, timedelta
@@ -27,7 +29,7 @@ import streamlit as st
 import BuildDB
 import modell
 from daten import data_source, database_ready, get_tariffs, save_setting
-from design import apply_style, dark_mode_switch
+from design import apply_style, dark_mode_switch, highlight_page
 from ui_helpers import company, describe_tariff, download_prices, init_state
 
 # Must be the first Streamlit command, and only once (here, not in the pages).
@@ -37,7 +39,9 @@ apply_style()   # the CSS of the design system (design.py), the same on every pa
 # this is supposed to add our own simple Logo (images/), shown at the top of the sidebar.
 # icon_image is the small version for when the sidebar is closed.
 IMAGES = Path(__file__).parent / "images"  # the folder images/
-st.logo(IMAGES / "logo.png", icon_image=IMAGES / "icon.png", size="large")
+# Since 2 Dec 2026 the sidebar is dark navy, so the logo has white letters (logo_light.png, made with Claude from
+# logo.png)
+st.logo(IMAGES / "logo_light.png", icon_image=IMAGES / "icon.png", size="large")
 
 # The menu: Each page is a file in pages/.
 # A dictionary makes groups: "" has no heading, "Settings" gets a small heading.
@@ -71,6 +75,7 @@ pages = {
 # sidebar draws the menu itself (further below): the pages of each group under a small heading, and
 # under "Settings" also the tariff and "Data and sources", so everything is in one short list.
 navigation = st.navigation(pages, position="hidden")
+highlight_page(navigation.url_path)   # the open page as a blue-teal pill in the menu (design.py)
 
 # Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours
 # (a few seconds) and tries at most every 30 minutes. The very first download (a few minutes) is done by hand with
