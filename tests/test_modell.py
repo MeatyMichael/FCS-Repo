@@ -195,6 +195,43 @@ def test_failed_forecast_waits_30_minutes_and_says_why(prices_until_tomorrow, mo
     assert fake.runs == 1
 
 
+class MissingInputsOnce(FakeModel):
+    """The first run stops because an input is missing (as on Streamlit Cloud on 2 Dec 2026), later runs work."""
+
+    def forecast(self):
+        if self.runs == 0:
+            self.runs += 1
+            raise ValueError("Features missing for [2026-12-04, 2026-12-05]: run BuildDB first")
+        return super().forecast()
+
+
+def test_missing_inputs_are_downloaded_again(prices_until_tomorrow, monkeypatch):
+    """2 Dec 2026: BuildDB.update_if_needed() only checks the Swiss prices, so the forecast downloads again."""
+    fake, downloads = MissingInputsOnce(), []
+    monkeypatch.setitem(sys.modules, "ml_model", fake)
+    monkeypatch.setattr(modell.BuildDB, "build_database", lambda: downloads.append(1))
+    modell.update_forecast()
+    assert downloads == [1] and fake.runs == 2              # downloaded once, then the second try worked
+    assert modell.forecast_up_to_date() and modell.forecast_problem() is None
+
+
+def test_failed_download_says_why(prices_until_tomorrow, monkeypatch):
+    def no_internet():
+        raise ConnectionError("429 Too Many Requests")
+    monkeypatch.setitem(sys.modules, "ml_model", MissingInputsOnce())
+    monkeypatch.setattr(modell.BuildDB, "build_database", no_internet)
+    modell.update_forecast()                                # must not raise
+    assert "429 Too Many Requests" in modell.forecast_problem()[1]
+
+
+def test_other_errors_do_not_download(prices_until_tomorrow, monkeypatch):
+    downloads = []
+    monkeypatch.setitem(sys.modules, "ml_model", FakeModel(error="something else"))
+    monkeypatch.setattr(modell.BuildDB, "build_database", lambda: downloads.append(1))
+    modell.update_forecast()
+    assert downloads == []
+
+
 def test_without_lightgbm_the_app_keeps_running(prices_until_tomorrow, monkeypatch):
     monkeypatch.setitem(sys.modules, "ml_model", None)   # makes `import ml_model` fail
     modell.update_forecast()
