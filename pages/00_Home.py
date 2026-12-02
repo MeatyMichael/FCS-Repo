@@ -7,6 +7,8 @@ It shows one answer (when to charge tonight, what it costs and saves, whether ev
 one button to start the night, what needs attention, and the price curve: tonight, or the next days,
 where the prices come from the ML forecast of ml_model.py. The numbers come from
 ui_helpers.tonight_overview(), the same as on the Tonight page.
+Changed with Claude on 2 Dec 2026: before about 13:00 the ML sentence also says that the last day of the plan
+uses last week's prices until the next forecast.
 """
 
 from datetime import datetime, timedelta
@@ -127,7 +129,10 @@ if SHOW_PRICE_CURVE:
                             f"until {published - timedelta(hours=1):%a %H:%M}. For the hours after that, VOLT's "
                             f"machine-learning model (LightGBM, from past prices and the wind and sun "
                             f"forecasts) predicts the price until {ml_until:%a %H:%M}, so the plan can already "
-                            f"pick the cheapest night. In tests it was off by **{mae:.1f} Rp./kWh** on average.")
+                            f"pick the cheapest night. In tests it was off by **{mae:.1f} Rp./kWh** on average."
+                            + (" After that, the plan uses last week's prices until the next forecast, which "
+                               "the app makes once tomorrow's prices are in (about 13:00)."
+                               if ml_until < plan["end"] - timedelta(hours=1) else ""))
             else:
                 st.markdown(f"{badge('ML forecast', 'warn', 'schedule')} No new ML forecast yet, so the plan uses "
                             "last week's prices for the days the exchange has not published. The app makes a "

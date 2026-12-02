@@ -13,6 +13,8 @@ sentence in the same box as on the other pages, the two settings in one box unde
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the settings first in one compact card, four key
 figure cards, the plan night by night, one compact row per vehicle and a calmer hour-by-hour chart. The plan
 and all numbers are computed exactly as before.
+Changed with Claude on 2 Dec 2026: before about 13:00 the note under the vehicles says which days use the ML
+forecast and which use last week's prices (it said "no ML forecast" although there was one).
 """
 
 from datetime import datetime, time, timedelta
@@ -22,7 +24,7 @@ import streamlit as st
 
 import grafiken
 from checks import check_fleet
-from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, save_setting
+from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, published_until, save_setting
 from design import badge, card, kpi_row, page_header, section
 from ladeplanung import ETA, sessions
 from ui_helpers import (LEAVE_CHOICES, charger_note, complete_rows, data_badges, departure_of, fleet_plan,
@@ -250,6 +252,11 @@ if prices["is_forecast"].any():
     forecast_end = ml_forecast_until()
     if forecast_end is not None and forecast_end >= hours[-1]:
         st.caption("≈ = planned with forecast prices: our ML model (ml_model.py) predicts day 2 and day 3.")
+    elif forecast_end is not None and forecast_end >= published_until():
+        # Before about 13:00: the ML forecast covers the next two days, the last day of the plan does not
+        st.caption(f"≈ = planned with forecast prices: our ML model (ml_model.py) until {forecast_end:%a %H:%M}, "
+                   "after that the same hour one week earlier. Once tomorrow's prices are in (about 13:00), "
+                   "the app forecasts the following days as well.")
     else:
         st.caption("≈ = planned with stand-in prices (the same hour one week earlier), because the "
                    "database has no ML forecast for these days yet. The app makes one by itself once the new "

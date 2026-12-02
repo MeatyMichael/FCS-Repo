@@ -14,6 +14,8 @@ answer_box() and data_badges(), so every page shows its answer and the state of 
 Changed with Claude on 1 Dec 2026 (Cosmo's design brief): answer_box() and card_header() are replaced by the
 page header, key figure cards and cards of design.py; data_badges() stays and uses design.badge().
 Later on 1 Dec 2026 (with Claude): tonight_overview(), the numbers of tonight for the Tonight and the Home page.
+Changed with Claude on 2 Dec 2026 (Cosmo: before 13:00 the badge said "last week's prices" although the ML
+forecast covers the next two days): data_badges() shows the ML forecast and last week's prices separately.
 """
 
 from datetime import datetime, time, timedelta
@@ -246,10 +248,14 @@ def data_badges(prices):
     badges = [badge(f"Prices known until {published_until() - timedelta(hours=1):%a %H:%M}", "good", "check")]
     if prices["is_forecast"].any():   # the page needs hours the exchange has not published yet
         ml_until = ml_forecast_until()
-        if ml_until is not None and ml_until >= prices["ts"].iloc[-1]:
+        # Before about 13:00 the newest forecast covers tomorrow and the day after, but the plan looks one day
+        # further ahead; that last day uses last week's prices until the next forecast (2 Dec 2026)
+        if ml_until is not None and ml_until >= published_until():   # the ML forecast covers the next hours
             badges.append(badge(f"ML forecast until {ml_until:%a %H:%M}", "good", "check"))
+            if ml_until < prices["ts"].iloc[-1]:                      # the page looks further ahead than that
+                badges.append(badge("After that: last week's prices", "info", "schedule"))
         else:
-            badges.append(badge("Later days: last week's prices", "warn", "schedule"))
+            badges.append(badge("No new ML forecast yet: last week's prices", "warn", "schedule"))
     return " ".join(badges)
 
 
