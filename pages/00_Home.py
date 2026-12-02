@@ -27,8 +27,8 @@ import grafiken
 import modell
 from daten import TZ, database_ready, ml_forecast_until, published_until
 from design import badge, card, kpi_row, page_header, ring, section
-from ui_helpers import (ask_for_fleet, charger_note, company, data_badges, fleet_plan, init_state, no_fleet_yet,
-                        start_night, tonight_overview)
+from ui_helpers import (ask_for_fleet, charger_note, charging_windows, company, data_badges, fleet_plan, init_state,
+                        no_fleet_yet, start_night, tonight_overview)
 
 # The lean version without the price curve: False. The team chooses (1 Dec 2026).
 SHOW_PRICE_CURVE = True
@@ -42,7 +42,9 @@ SUBTITLE = "Tonight at a glance. Everything else is in the menu on the left."
 
 plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:
-    page_header(greeting, SUBTITLE, eyebrow)
+    # A new user gets a sentence about the set-up steps instead of "Tonight at a glance"
+    page_header(greeting, "Set up VOLT once, then this page shows tonight's plan." if no_fleet_yet() else SUBTITLE,
+                eyebrow)
     if no_fleet_yet():   # a new user: add your own vehicles or load the sample fleet
         ask_for_fleet("home", steps=True)   # step 1 company, step 2 tariff, step 3 vehicles
     else:
@@ -71,7 +73,7 @@ with st.container(key="hero"):
         else:
             st.markdown("# No charging needed tonight")
         if hours:
-            window = f"Charge from {hours[0]:%H:%M} to {hours[-1] + timedelta(hours=1):%H:%M}"
+            window = f"Charge {charging_windows(hours)}"   # e.g. "Charge 23:00–00:00 and 03:00–04:00"
             if overview["saved"] >= 0.01:
                 st.markdown(f"{window} · costs CHF {overview['chf']:.2f} instead of {overview['on_arrival']:.2f}")
             else:
@@ -109,7 +111,7 @@ kpi_row([
          note=f"next {nights} nights", tone="good",
          help="Tonight and the next nights together, the same as on the Charging plan page."),
     dict(label="Forecast accuracy", value=f"±{lightgbm['mae']:.1f} Rp.",
-         note=f"{lightgbm['improvement']:.0%} better than the rule", tone="good",
+         note=f"{lightgbm['improvement']:.0%} better than a simple rule", tone="good",
          help="How far the ML forecast of the day after tomorrow was off on average, in a test on past days "
               "(Forecast page)."),
 ])

@@ -23,6 +23,7 @@ load_sample() and ask_for_fleet(). Later that day (Cosmo): on Home, ask_for_flee
 steps (company, tariff, vehicles) and ticks off the ones already done.
 Changed with Claude on 2 Dec 2026 (Cosmo's mockup): set_up_steps() as a blue-teal welcome card with one card
 per step.
+Added with Claude on 2 Dec 2026 (review): charging_windows(), the charging hours as time windows.
 """
 
 from datetime import datetime, time, timedelta
@@ -313,6 +314,23 @@ def tonight_overview(plan):
             "charging_hours": sorted({hours[i] for v in planned for i in range(v["dep_index"])
                                       if v["r"]["plan_kwh"][i] >= 0.05}),
             "night_end": night_end}
+
+
+def charging_windows(hours):
+    """The hours in which the fleet charges tonight as time windows (2 Dec 2026, review with Claude).
+
+    E.g. "23:00–00:00 and 03:00–04:00" instead of "23:00 to 04:00", which would sound like 5 hours in a row.
+    More than two windows: "in 3 windows between 22:00 and 05:00". hours: sorted, one entry per hour.
+    """
+    windows = []
+    for hour in hours:
+        if windows and windows[-1][1] == hour:          # continues the last window
+            windows[-1][1] = hour + timedelta(hours=1)
+        else:
+            windows.append([hour, hour + timedelta(hours=1)])
+    if len(windows) > 2:
+        return f"in {len(windows)} windows between {windows[0][0]:%H:%M} and {windows[-1][1]:%H:%M}"
+    return " and ".join(f"{start:%H:%M}–{end:%H:%M}" for start, end in windows)
 
 
 def night_plans(plan):

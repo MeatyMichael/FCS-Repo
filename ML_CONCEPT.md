@@ -204,7 +204,7 @@ Also: average cost per kWh charged, number of reserve violations (must be 0).
 
 ## Step 8: Daily run and app
 
-1. `BuildDB_v2.py` updates the database (after 13:00).
+1. `BuildDB.py` updates the database (after 13:00).
 2. The ML script builds the rows for today's issue date, predicts D+2 and D+3
    with the chosen model and converts them back to Rp./kWh.
 3. It **appends** them to the table `predictions` (`created_at`, `time_utc`,

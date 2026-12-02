@@ -19,6 +19,7 @@ Later on 1 Dec 2026 (with Claude): the new Home page (pages/00_Home.py) at the t
 "About" stands alone at the bottom left, and a switch "Dark mode" under Settings (design.dark_mode_switch()).
 Changed with Claude on 2 Dec 2026 (Cosmo's mockup): dark navy sidebar, the logo with white letters and the open
 page as a blue-teal pill (design.highlight_page()).
+Changed with Claude on 2 Dec 2026: Cosmo's new logo in the sidebar and in the browser tab (images/icon.png).
 """
 import threading
 from datetime import datetime, timedelta
@@ -32,16 +33,19 @@ from daten import data_source, database_ready, get_tariffs, save_setting
 from design import apply_style, dark_mode_switch, highlight_page
 from ui_helpers import company, describe_tariff, download_prices, init_state
 
+IMAGES = Path(__file__).parent / "images"  # the folder images/
+
 # Must be the first Streamlit command, and only once (here, not in the pages).
-st.set_page_config(page_title="VOLT", page_icon=":material/ev_station:", layout="wide")
+# Since 2 Dec 2026 the browser tab shows our logo (images/icon.png) instead of a charging station icon.
+st.set_page_config(page_title="VOLT", page_icon=str(IMAGES / "icon.png"), layout="wide")
 apply_style()   # the CSS of the design system (design.py), the same on every page
 
 # this is supposed to add our own simple Logo (images/), shown at the top of the sidebar.
 # icon_image is the small version for when the sidebar is closed.
-IMAGES = Path(__file__).parent / "images"  # the folder images/
-# Since 2 Dec 2026 the sidebar is dark navy, so the logo has white letters (logo_light.png, made with Claude from
-# logo.png)
-st.logo(IMAGES / "logo_light.png", icon_image=IMAGES / "icon.png", size="large")
+# Since 2 Dec 2026 Cosmo's new logo (the V with the lightning bolt and the word VOLT on the blue-teal square),
+# cut out with Claude so that its rounded corners are transparent. The same picture is used everywhere;
+# design.py shows it larger in the sidebar.
+st.logo(IMAGES / "icon.png", icon_image=IMAGES / "icon.png", size="large")
 
 # The menu: Each page is a file in pages/.
 # A dictionary makes groups: "" has no heading, "Settings" gets a small heading.

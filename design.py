@@ -103,6 +103,11 @@ def apply_style():
         box-shadow: 6px 0 26px rgba(8, 24, 48, 0.22); border-right: 1px solid rgba(120, 170, 235, 0.16); }}
     section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{
         color: #8DBAF5; }}
+    /* The VOLT logo at the top of the sidebar, larger than st.logo's largest size, so that the word VOLT
+       on it can be read (Cosmo's new logo, 2 Dec 2026) */
+    [data-testid="stSidebarHeader"] {{ height: auto; padding-top: 1.1rem; padding-bottom: 0.2rem; }}
+    img[data-testid="stSidebarLogo"] {{ height: 4.5rem; width: 4.5rem; max-width: none;
+        filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)); }}
     section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{
         background: rgba(255, 255, 255, 0.08); border-radius: 10px; }}
     /* The small headings of the menu, e.g. OPERATIONS, and the buttons under Settings aligned like the links */

@@ -121,9 +121,9 @@ else:
         difference = row["model"] - min(row["copy_rule"], row["last_week"])
         # delta_color="inverse": a smaller error is good, so a minus is shown in green
         column.metric(f"{HORIZON_NAMES[horizon]} ({horizon})", f"{row['model']:.2f} Rp./kWh",
-                      delta=f"{difference:+.2f} Rp./kWh vs {row['best_rule']}",
+                      delta=f"{difference:+.2f} Rp./kWh vs {row['best_rule'].lower()}",
                       delta_color="inverse",
-                      help=f"Checked on {row['days']} days ({row['hours']} hours). "
+                      help=f"Checked on {row['days']} day{'s' if row['days'] != 1 else ''} ({row['hours']} hours). "
                            f"Copy of D+1: {row['copy_rule']:.2f}, last week: {row['last_week']:.2f} Rp./kWh. "
                            f"Our forecast was closer on {row['days_better']:.0%} of the days.")
 
@@ -165,7 +165,7 @@ with st.expander("How the model works"):
   lower the forecast (monotone constraint).
 - **No data leakage:** the model only uses what is known at 13:00 on the day of the forecast. Training
   uses the weather as it was *forecast* 2 or 3 days ahead, not as it was measured.
-- **Model:** one LightGBM per day (31 leaves, depth 6; tuned in the notebook), trained on the
+- **Model:** one LightGBM for each of the two days (31 leaves, depth 6; tuned in the notebook), trained on the
   latest 365 days. `ml_model.py` trains it again every day and stores the new forecast.
 - **Test:** walk-forward, month by month: the model only knows the days before the month it predicts.
   Compared with two simple rules, an average profile and an Elastic Net, by the average error in the
