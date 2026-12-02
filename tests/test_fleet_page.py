@@ -148,3 +148,15 @@ def test_csv_with_day_stop_and_without():
                "Van A,Small electric van,18:00,07:00,50,30,60,60,60,60,60,0,0\n"
     loaded, problem = fleet_from_csv(io.StringIO(old_file))
     assert problem is None and loaded.loc[0, "stop_from"] is None
+
+
+def test_delete_a_van():
+    """2 Dec 2026: "Delete a van" (on a Mac the delete key does not delete rows in the table)."""
+    at = fleet_page()
+    at.multiselect(key="vans_to_delete").set_value(["Van 2"]).run()
+    [b for b in at.button if b.label == "Delete"][0].click().run()
+    assert not at.exception, at.exception
+    assert list(at.session_state.fleet["name"]) == ["Van 1", "Transporter 1", "Tricycle 1"]
+    assert "Deleted Van 2" in at.success[0].value
+    [b for b in at.button if b.label == "Save changes"][0].click().run()
+    assert list(get_fleet()["name"]) == ["Van 1", "Transporter 1", "Tricycle 1"]

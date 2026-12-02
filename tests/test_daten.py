@@ -147,3 +147,33 @@ def test_old_database_gets_the_day_stop_columns():
     connection.close()
     fleet = daten.get_fleet()
     assert "stop_from" in fleet and fleet["stop_until"].isna().all()
+
+
+def test_new_database_starts_without_vans(monkeypatch):
+    """2 Dec 2026 (Cosmo): a new user starts with an empty fleet, the sample comes with a button."""
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    assert daten.get_fleet().empty
+    daten.load_sample_fleet()                       # the button "Load the sample fleet"
+    fleet = daten.get_fleet()
+    assert list(fleet["name"]) == ["Van 1", "Van 2", "Transporter 1", "Tricycle 1"]
+    assert fleet.loc[0, "km_mon"] == 70
+    assert len(daten.get_fleet()) == 4              # only emptied once, not every time
+
+
+def test_own_vans_are_never_emptied(monkeypatch):
+    fleet = daten.get_fleet()                       # a database from before 2 Dec 2026, with the sample
+    fleet.loc[0, "name"] = "Our van"                # somebody changed the fleet
+    daten.save_fleet(fleet, daten.get_vehicle_types())
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    assert list(daten.get_fleet()["name"])[0] == "Our van"
+
+
+def test_sample_fleet_brings_back_a_deleted_type():
+    fleet = daten.get_fleet()
+    daten.save_fleet(fleet.iloc[:0], daten.get_vehicle_types())     # no vans
+    types = daten.get_vehicle_types()
+    daten.save_vehicle_types(types[types["name"] != "Electric tricycle"])
+    daten.load_sample_fleet()
+    fleet = daten.get_fleet()
+    assert len(fleet) == 4
+    assert fleet.loc[3, "type"] == "Electric tricycle"

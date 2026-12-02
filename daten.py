@@ -6,12 +6,15 @@ day-ahead prices for Switzerland and Germany (Energy-Charts API), weather and
 weather forecasts (Open-Meteo API), the ML table and the app tables (tariffs,
 vehicle types, vehicles, km per weekday, settings, predictions, charging plans).
 Run `python BuildDB.py` once (a few minutes) to download the prices.
-Without the prices the app still opens: the fleet and tariff tables are then
-created with BuildDB.py's sample data, and the prices are made up (the
-sidebar says so).
+Without the prices the app still opens: the tariff tables are then created with
+BuildDB.py's sample data, and the prices are made up (the sidebar says so).
+Since 2 Dec 2026 the fleet starts empty; BuildDB.py's sample fleet comes back with
+the button "Load the sample fleet" (load_sample_fleet()).
 
 AI notice: Code created with Claude (Anthropic). The day stop columns and save_battery() added with Claude
 on 1 Dec 2026. get_meter() (simulated meter data) removed with Claude on 2 Dec 2026 (team decision).
+_start_empty() and load_sample_fleet() added with Claude on 2 Dec 2026 (Cosmo: a new user should start with an
+empty fleet, not with the sample as if it were theirs).
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
@@ -21,6 +24,7 @@ What the pages use:
     get_vehicle_types()              -> DataFrame from the table vehicle_types
     save_vehicle_types(types)        -> writes the edited types back (Fleet page)
     get_fleet() / save_fleet(fleet, types) -> the vans with their km per weekday
+    load_sample_fleet()              -> BuildDB.py's 4 sample vehicles (button "Load the sample fleet")
     save_battery(vehicle_id, percent) -> one van's battery when it arrives (Tonight page)
     get_setting(key, default) / save_setting(key, value)
     save_charging_plan(blocks_of_van)  -> writes the table charging_plan
@@ -40,6 +44,10 @@ import pandas as pd
 import BuildDB  # A's script: table definitions and sample data
 
 TZ = ZoneInfo("Europe/Zurich")
+
+# A new database starts with an empty fleet (2 Dec 2026, see _start_empty()). The tests set it to False,
+# because most of them use BuildDB.py's sample fleet.
+START_EMPTY = True
 
 # Same file name, time format and exchange rate as in BuildDB.py
 DATABASE = BuildDB.DATABASE
@@ -68,8 +76,26 @@ def _connect():
     connection = sqlite3.connect(DATABASE)
     BuildDB.create_app_tables(connection)
     _add_stop_columns(connection)
+    _start_empty(connection)
     connection.commit()
     return connection
+
+
+def _start_empty(connection):
+    """Take BuildDB.py's sample vans out of a new database, once (added 2 Dec 2026).
+
+    BuildDB.py fills in its sample fleet the first time. A new user should not see it as if it were
+    their own fleet, so the app starts without vans and the pages offer "Load the sample fleet".
+    It happens only once (setting "fleet_started"), and only if the vans are still exactly BuildDB.py's
+    sample vans, so vans somebody entered are never deleted.
+    """
+    if not START_EMPTY or connection.execute("SELECT 1 FROM settings WHERE name = 'fleet_started'").fetchone():
+        return
+    names = sorted(row[0] for row in connection.execute("SELECT name FROM vehicles"))
+    if names == sorted(van[0] for van in BuildDB.SAMPLE_FLEET):
+        connection.execute("DELETE FROM schedule")
+        connection.execute("DELETE FROM vehicles")
+    connection.execute("INSERT OR REPLACE INTO settings VALUES ('fleet_started', '1')")
 
 
 def _add_stop_columns(connection):
@@ -225,6 +251,31 @@ def save_fleet(fleet, types):
         van_id = cursor.lastrowid  # the number SQLite gave the van (new or kept)
         for day, column in enumerate(KM_COLUMNS):
             cursor.execute("INSERT INTO schedule VALUES (?, ?, ?)", (van_id, day, float(van[column])))
+    connection.commit()
+    connection.close()
+
+
+def load_sample_fleet():
+    """Replace the fleet with BuildDB.py's 4 sample vehicles (button "Load the sample fleet", 2 Dec 2026).
+
+    A sample vehicle type that was deleted or renamed in the meantime is added again.
+    """
+    connection = _connect()
+    type_id_of = {name: type_id for type_id, name in connection.execute("SELECT type_id, name FROM vehicle_types")}
+    connection.execute("DELETE FROM schedule")
+    connection.execute("DELETE FROM vehicles")
+    for name, type_number, arrival, departure, battery, reserve, km_per_day in BuildDB.SAMPLE_FLEET:
+        sample_type = BuildDB.SAMPLE_VEHICLE_TYPES[type_number - 1]   # (name, battery, consumption, power)
+        if sample_type[0] not in type_id_of:
+            cursor = connection.execute("""INSERT INTO vehicle_types (name, battery_kwh, consumption_kwh_100km,
+                                           charging_power_kw) VALUES (?, ?, ?, ?)""", sample_type)
+            type_id_of[sample_type[0]] = cursor.lastrowid
+        cursor = connection.execute("""INSERT INTO vehicles (name, type_id, depot_arrival, depot_departure,
+                                       battery_percent, min_reserve_percent) VALUES (?, ?, ?, ?, ?, ?)""",
+                                    (name, type_id_of[sample_type[0]], arrival, departure, battery, reserve))
+        # One row per weekday: enumerate gives (0, km Monday), (1, km Tuesday), ...
+        connection.executemany("INSERT INTO schedule VALUES (?, ?, ?)",
+                               [(cursor.lastrowid, day, km) for day, km in enumerate(km_per_day)])
     connection.commit()
     connection.close()
 

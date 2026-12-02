@@ -15,6 +15,8 @@ figure cards, the plan night by night, one compact row per vehicle and a calmer 
 and all numbers are computed exactly as before.
 Changed with Claude on 2 Dec 2026: the plan ends where the published and ML forecast prices end
 (ui_helpers.plan_end()), so the note under the vehicles no longer speaks of last week's prices after it.
+Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
+(ui_helpers.ask_for_fleet()).
 """
 
 from datetime import datetime, time, timedelta
@@ -27,8 +29,8 @@ from checks import check_fleet
 from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, save_setting
 from design import badge, card, kpi_row, page_header, section
 from ladeplanung import ETA, sessions
-from ui_helpers import (LEAVE_CHOICES, charger_note, complete_rows, data_badges, departure_of, fleet_plan,
-                        init_state, start_night, with_types)
+from ui_helpers import (LEAVE_CHOICES, ask_for_fleet, charger_note, complete_rows, data_badges, departure_of,
+                        fleet_plan, init_state, start_night, with_types)
 
 init_state()
 types = get_vehicle_types()
@@ -52,8 +54,7 @@ fleet = st.session_state.fleet.dropna(subset=["name"])
 if fleet.empty:
     with header:
         page_header(TITLE, INTRO)
-    st.info("No vehicles yet. Add them on the Fleet page.", icon=":material/local_shipping:")
-    st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/arrow_forward:")
+    ask_for_fleet("plan")   # add your own vehicles or load the sample fleet
     st.stop()
 
 errors = check_fleet(fleet, types)  # the same checks as on the Fleet page
