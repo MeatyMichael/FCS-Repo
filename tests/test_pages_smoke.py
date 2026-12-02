@@ -371,3 +371,50 @@ def test_dark_mode_switch():
     assert not at.exception, at.exception
     script = at.get("html")[0].proto.body
     assert "stActiveTheme-" in script and '"Dark"' in script and "location.reload()" in script
+
+
+@pytest.mark.parametrize("ml_until, expected, not_expected", [
+    # After 13:00: the forecast reaches the end of the page
+    ("2026-12-05 23:00", ["ML forecast until Sat 23:00"], ["last week's prices"]),
+    # Before 13:00 (Cosmo, 2 Dec 2026): the forecast covers Thu and Fri, only Sat uses last week's prices
+    ("2026-12-04 23:00", ["ML forecast until Fri 23:00", "After that: last week's prices"], ["No new ML"]),
+    # An old forecast that ends before the first hour the exchange has not published
+    ("2026-12-02 23:00", ["No new ML forecast yet: last week's prices"], ["ML forecast until"]),
+    (None, ["No new ML forecast yet: last week's prices"], ["ML forecast until"]),
+])
+def test_data_badges_tell_ml_and_last_week_apart(monkeypatch, ml_until, expected, not_expected):
+    """The badge says how far the ML forecast reaches, and only the hours after it use last week's prices."""
+    monkeypatch.setattr(ui_helpers, "database_ready", lambda: True)
+    # Published until Wed 2 Dec 23:00, like on Wednesday morning before the new prices come at 13:00
+    monkeypatch.setattr(ui_helpers, "published_until", lambda: pd.Timestamp("2026-12-03 00:00", tz=daten.TZ))
+    monkeypatch.setattr(ui_helpers, "ml_forecast_until",
+                        lambda: None if ml_until is None else pd.Timestamp(ml_until, tz=daten.TZ))
+    hours = pd.date_range("2026-12-02 18:00", "2026-12-05 23:00", freq="h", tz=daten.TZ)
+    prices = pd.DataFrame({"ts": hours, "is_forecast": hours >= pd.Timestamp("2026-12-03 00:00", tz=daten.TZ)})
+    text = ui_helpers.data_badges(prices)
+    for words in expected:
+        assert words in text
+    for words in not_expected:
+        assert words not in text
+
+
+@pytest.mark.parametrize("published, ml_until, end", [
+    # After 13:00 on Wednesday: real prices until Thursday, ML forecast for Friday and Saturday
+    ("2026-12-04 00:00", "2026-12-05 23:00", "2026-12-06 00:00"),
+    # Before 13:00 (Cosmo, 2 Dec 2026): real prices until tonight, ML forecast for Thursday and Friday
+    ("2026-12-03 00:00", "2026-12-04 23:00", "2026-12-05 00:00"),
+    # No forecast: only tonight and tomorrow
+    ("2026-12-03 00:00", None, "2026-12-04 00:00"),
+    ("2026-12-04 00:00", None, "2026-12-04 00:00"),
+    # An old forecast that ends before the real prices: the same
+    ("2026-12-04 00:00", "2026-12-02 23:00", "2026-12-04 00:00"),
+    # Never beyond the end of day 3
+    ("2026-12-04 00:00", "2026-12-08 23:00", "2026-12-06 00:00"),
+])
+def test_plan_ends_where_the_prices_end(monkeypatch, published, ml_until, end):
+    """The plan never charges in hours whose price is neither published nor forecast by the ML model."""
+    monkeypatch.setattr(ui_helpers, "published_until", lambda: pd.Timestamp(published, tz=daten.TZ))
+    monkeypatch.setattr(ui_helpers, "ml_forecast_until",
+                        lambda: None if ml_until is None else pd.Timestamp(ml_until, tz=daten.TZ))
+    start = datetime(2026, 12, 2, 18, 0, tzinfo=daten.TZ)        # Wednesday, the first van arrives
+    assert ui_helpers.plan_end(start) == pd.Timestamp(end, tz=daten.TZ)
