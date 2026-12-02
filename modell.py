@@ -2,6 +2,8 @@
 modell.py - how good is the price forecast? The numbers for the Forecast page (task C).
 
 AI notice: Code created with Claude (Anthropic).
+Changed with Claude on 2 Dec 2026 (Cosmo found "Features missing" on Streamlit Cloud): when ml_model.py stops
+because an input is missing, update_forecast() downloads the market data again before it tries once more.
 
 The forecast itself comes from ml_model.py (role C): every day after about 13:00
 it predicts the two days after the last known day and appends them to the table
@@ -30,6 +32,7 @@ from datetime import timedelta
 
 import pandas as pd
 
+import BuildDB
 from daten import KM_COLUMNS, TZ, database_ready, ml_forecast_until, published_until
 
 HORIZONS = ["D+2", "D+3"]
@@ -242,9 +245,24 @@ def update_forecast():
         try:
             ml_model.store(ml_model.forecast())
             _problem = None
+            return
         except Exception as error:      # deliberately broad: the app must never crash here
-            _problem = (f"No new price forecast yet, so the plan uses last week's prices. "
-                        f"Next try in {RETRY_MINUTES} minutes.", f"ml_model.py says: {error}")
+            reason = error
+        if "Features missing" in str(reason):
+            # The Swiss prices are in, but another input of the forecast is not, e.g. the German prices or
+            # the weather forecast were not published yet when BuildDB.py downloaded at 13:00 (or the API
+            # was busy). BuildDB.update_if_needed() only checks the Swiss prices, so it would not download
+            # again until tomorrow. So: download all market data again now, then try once more.
+            try:
+                with BuildDB._lock:     # never two downloads at the same time
+                    BuildDB.build_database()
+                ml_model.store(ml_model.forecast())
+                _problem = None
+                return
+            except Exception as error:
+                reason = error
+        _problem = (f"No new price forecast yet, so the plan uses last week's prices. "
+                    f"Next try in {RETRY_MINUTES} minutes.", f"ml_model.py says: {reason}")
 
 
 def forecast_problem():
