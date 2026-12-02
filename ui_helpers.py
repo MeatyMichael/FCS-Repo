@@ -16,6 +16,8 @@ page header, key figure cards and cards of design.py; data_badges() stays and us
 Later on 1 Dec 2026 (with Claude): tonight_overview(), the numbers of tonight for the Tonight and the Home page.
 Changed with Claude on 2 Dec 2026 (Cosmo: before 13:00 the badge said "last week's prices" although the ML
 forecast covers the next two days): data_badges() shows the ML forecast and last week's prices separately.
+Changed with Claude on 2 Dec 2026 (Cosmo: the plan should stop where the ML forecast ends, not plan charging with
+last week's prices after it): plan_end() decides how far fleet_plan() looks ahead.
 """
 
 from datetime import datetime, time, timedelta
@@ -87,10 +89,29 @@ def winter_mode_factors(start, end):
 
 
 # --- The plan of the whole fleet, shared by the Tonight, Plan and Depot pages ---
+def plan_end(start):
+    """Where the plan ends: as far as the exchange has published prices or the ML forecast reaches.
+
+    Added with Claude on 2 Dec 2026 (Cosmo): the plan should not charge in hours whose price nobody knows.
+    After about 13:00 the plan reaches the end of day 3 (day 0 = today): real prices for day 0 and day 1,
+    the ML forecast for day 2 and day 3. Before 13:00 only day 0 is published and the newest forecast covers
+    day 1 and day 2, so the plan ends after day 2. It always covers tonight and tomorrow, even without any
+    forecast (then with last week's prices for the missing hours), and never goes beyond day 3.
+    """
+    shortest = datetime.combine(start.date() + timedelta(days=2), time(0, 0), tzinfo=TZ)   # end of tomorrow
+    longest = datetime.combine(start.date() + timedelta(days=4), time(0, 0), tzinfo=TZ)    # end of day 3
+    known = pd.Timestamp(published_until())      # the first hour without a real price
+    ml_until = ml_forecast_until()               # the last hour of the ML forecast, or None
+    if ml_until is not None and ml_until >= known:
+        known = ml_until + timedelta(hours=1)    # the forecast continues where the real prices end
+    end = min(max(known, pd.Timestamp(shortest)), pd.Timestamp(longest))
+    return end.tz_convert(TZ).to_pydatetime()
+
+
 # Added on 30 Nov 2026 (created with Claude). All three pages call fleet_plan(),
 # so they always show the same plan with the same settings.
 def fleet_plan():
-    """The charging plan of every vehicle, from tonight until the end of day 3 (day 0 = today).
+    """The charging plan of every vehicle, from tonight until the prices end (plan_end(), at most day 3).
 
     It uses the settings of the app: the fleet, the tariff, "Vans leave with", winter mode
     and the number of chargers (Company page).
@@ -103,10 +124,10 @@ def fleet_plan():
     if fleet.empty or check_fleet(fleet, types):
         return None
     vehicles = complete_rows(with_types(fleet, types))
-    # The plan: from the first arrival tonight until the end of day 3
+    # The plan: from the first arrival tonight until the published and forecast prices end (2 Dec 2026)
     start = plug_in_tonight(min(vehicles["depot_arrival"]))
-    end = datetime.combine(start.date() + timedelta(days=4), time(0, 0), tzinfo=TZ)
-    # Real prices for day 0 and day 1, the ML forecast for day 2 and day 3 (daten.py puts them together)
+    end = plan_end(start)
+    # Real prices first, then the ML forecast (daten.py puts them together)
     prices = get_prices(st.session_state.tariff_id, start, end)
     # Winter mode: how much more the vehicles use on each day (None = switched off)
     factors = winter_mode_factors(start, end)

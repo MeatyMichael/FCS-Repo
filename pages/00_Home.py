@@ -7,8 +7,8 @@ It shows one answer (when to charge tonight, what it costs and saves, whether ev
 one button to start the night, what needs attention, and the price curve: tonight, or the next days,
 where the prices come from the ML forecast of ml_model.py. The numbers come from
 ui_helpers.tonight_overview(), the same as on the Tonight page.
-Changed with Claude on 2 Dec 2026: before about 13:00 the ML sentence also says that the last day of the plan
-uses last week's prices until the next forecast.
+Changed with Claude on 2 Dec 2026: the price curve ends where the plan ends (ui_helpers.plan_end(): where the ML
+forecast ends), and its legend only names the kinds of prices the curve shows.
 """
 
 from datetime import datetime, timedelta
@@ -117,8 +117,15 @@ if SHOW_PRICE_CURVE:
             green = sorted({prices["ts"].iloc[i] for v in overview["planned"]
                             for i, kwh in enumerate(v["r"]["plan_kwh"]) if kwh >= 0.05})
         st.altair_chart(grafiken.price_curve(prices, green, domain, ml_until, now), width="stretch")
-        st.caption(":green[■] the fleet charges · :gray[━] published by the exchange · "
-                   ":blue[╍] ML forecast · :gray[┈] last week's prices · :blue[┆] now")
+        # The legend names only what the curve shows: last week's prices appear only without a new forecast
+        shown = prices[(prices["ts"] >= domain[0]) & (prices["ts"] < domain[1])]
+        stand_in = shown["is_forecast"] & (shown["ts"] > ml_until if ml_until is not None else True)
+        legend = [":green[■] the fleet charges", ":gray[━] published by the exchange"]
+        if (shown["is_forecast"] & ~stand_in).any():
+            legend.append(":blue[╍] ML forecast")
+        if stand_in.any():
+            legend.append(":gray[┈] last week's prices")
+        st.caption(" · ".join(legend + [":blue[┆] now"]))
         if view != "Tonight":
             # Where the ML model comes in: the hours the exchange has not published yet
             ours = modell.notebook_results("Hold-out")
@@ -129,10 +136,7 @@ if SHOW_PRICE_CURVE:
                             f"until {published - timedelta(hours=1):%a %H:%M}. For the hours after that, VOLT's "
                             f"machine-learning model (LightGBM, from past prices and the wind and sun "
                             f"forecasts) predicts the price until {ml_until:%a %H:%M}, so the plan can already "
-                            f"pick the cheapest night. In tests it was off by **{mae:.1f} Rp./kWh** on average."
-                            + (" After that, the plan uses last week's prices until the next forecast, which "
-                               "the app makes once tomorrow's prices are in (about 13:00)."
-                               if ml_until < plan["end"] - timedelta(hours=1) else ""))
+                            f"pick the cheapest night. In tests it was off by **{mae:.1f} Rp./kWh** on average.")
             else:
                 st.markdown(f"{badge('ML forecast', 'warn', 'schedule')} No new ML forecast yet, so the plan uses "
                             "last week's prices for the days the exchange has not published. The app makes a "

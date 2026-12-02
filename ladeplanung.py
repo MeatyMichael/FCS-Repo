@@ -18,6 +18,8 @@ The plan runs from tonight until the end of day 3 (day 0 = today). Day 0 and
 day 1 have real exchange prices, day 2 and day 3 the forecast of ml_model.py
 (daten.get_prices() puts them together). Only tonight's part is carried out:
 tomorrow after 13:00 the app plans again with the new prices.
+Since 2 Dec 2026 (with Claude) the plan ends where the prices end (ui_helpers.plan_end()):
+before about 13:00 that is the end of day 2, because the newest forecast covers day 1 and day 2.
 
 What the pages use:
     plan_fleet(vehicles, prices, leave_with_percent, factors, chargers) -> one result per vehicle

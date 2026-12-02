@@ -1,5 +1,5 @@
 """
-Page 3 · Plan - when each vehicle charges, from tonight until the end of day 3 (role B, Cosmo).
+Page 3 · Plan - when each vehicle charges, from tonight until the prices end (role B, Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
@@ -13,8 +13,8 @@ sentence in the same box as on the other pages, the two settings in one box unde
 Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the settings first in one compact card, four key
 figure cards, the plan night by night, one compact row per vehicle and a calmer hour-by-hour chart. The plan
 and all numbers are computed exactly as before.
-Changed with Claude on 2 Dec 2026: before about 13:00 the note under the vehicles says which days use the ML
-forecast and which use last week's prices (it said "no ML forecast" although there was one).
+Changed with Claude on 2 Dec 2026: the plan ends where the published and ML forecast prices end
+(ui_helpers.plan_end()), so the note under the vehicles no longer speaks of last week's prices after it.
 """
 
 from datetime import datetime, time, timedelta
@@ -24,7 +24,7 @@ import streamlit as st
 
 import grafiken
 from checks import check_fleet
-from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, published_until, save_setting
+from daten import TZ, get_prices, get_vehicle_types, ml_forecast_until, save_setting
 from design import badge, card, kpi_row, page_header, section
 from ladeplanung import ETA, sessions
 from ui_helpers import (LEAVE_CHOICES, charger_note, complete_rows, data_badges, departure_of, fleet_plan,
@@ -67,7 +67,7 @@ if errors:
 # Battery consumption and charger power depend on the values of its dedicated type
 vehicles = complete_rows(with_types(fleet, types))
 
-# The plan from tonight until the end of day 3: the linear program for every vehicle
+# The plan from tonight until the prices end (ui_helpers.plan_end()): the linear program for every vehicle
 # (ui_helpers.fleet_plan() calls plan_fleet() from ladeplanung.py)
 plan = fleet_plan()
 start, end, prices, factors, results = plan["start"], plan["end"], plan["prices"], plan["factors"], plan["results"]
@@ -251,12 +251,8 @@ if note and note[0] == "caption":
 if prices["is_forecast"].any():
     forecast_end = ml_forecast_until()
     if forecast_end is not None and forecast_end >= hours[-1]:
-        st.caption("≈ = planned with forecast prices: our ML model (ml_model.py) predicts day 2 and day 3.")
-    elif forecast_end is not None and forecast_end >= published_until():
-        # Before about 13:00: the ML forecast covers the next two days, the last day of the plan does not
-        st.caption(f"≈ = planned with forecast prices: our ML model (ml_model.py) until {forecast_end:%a %H:%M}, "
-                   "after that the same hour one week earlier. Once tomorrow's prices are in (about 13:00), "
-                   "the app forecasts the following days as well.")
+        st.caption("≈ = planned with forecast prices: our ML model (ml_model.py) predicts the days the "
+                   "exchange has not published yet. The plan ends where the forecast ends.")
     else:
         st.caption("≈ = planned with stand-in prices (the same hour one week earlier), because the "
                    "database has no ML forecast for these days yet. The app makes one by itself once the new "
