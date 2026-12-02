@@ -176,7 +176,7 @@ def test_home_is_the_start_page():
     """The app opens on Home (1 Dec 2026): one answer, the start button, and the same numbers as the other pages."""
     at = start_app()
     assert not at.exception, at.exception
-    assert any(m.value.startswith("## Charge tonight from ") for m in at.markdown)
+    assert any(m.value.startswith("Charge from ") for m in at.markdown)       # the gradient card (2 Dec 2026)
     assert any(b.label == "Start tonight" for b in at.button)
     home = kpis(at)
     at.switch_page("pages/0_Tonight.py").run()
@@ -185,7 +185,7 @@ def test_home_is_the_start_page():
     until = [label for label in home if label.startswith("Saved until")][0]
     assert home[until] == kpis(at)["Saved"]                      # the whole plan, as on the Plan page
     at.switch_page("pages/00_Home.py").run()
-    assert any(f"{saved_tonight} less" in m.value for m in at.markdown)
+    assert any(m.value == f"# {saved_tonight} saved" for m in at.markdown)
 
 
 def test_home_shows_where_the_ml_forecast_comes_in():
@@ -352,6 +352,29 @@ def test_menu_keeps_every_page():
                      "Company", "About"]
     assert [c.value for c in at.sidebar.caption][:3] == ["Operations", "Insights", "Settings"]
     assert any(r.key == "tariff_id" for r in at.sidebar.radio)
+
+
+def test_home_design_of_the_mockup():
+    """Home of 2 Dec 2026 (Cosmo's mockup): the ring in the gradient card, icons on the key figures and the
+    open page as a pill in the menu."""
+    at = start_app()
+    assert not at.exception, at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert 'class="ring"><img src="data:image/svg+xml;base64,' in html
+    assert html.count('class="kpi-icon"') == 4
+    assert 'a[data-testid="stPageLink-NavLink"][href=""]' in html      # Home is open: its link is the pill
+
+
+def test_ring_shows_the_share():
+    """design.ring draws an SVG picture, sent as a data URL because st.html removes <svg> tags."""
+    import base64
+    import design
+    picture = design.ring(0.16, "vs. on arrival")
+    svg = base64.b64decode(picture.split("base64,")[1].split('"')[0]).decode("utf-8")
+    assert "&#8722;16%" in svg and "vs. on arrival" in svg
+    assert 'alt="16% vs. on arrival"' in picture
+    assert design.kpi_icon("Saved until Thu 24:00") == design.KPI_ICONS["Saved"]   # labels that start the same
+    assert design.kpi_icon("Something new") is None
 
 
 def switch_page_script():
