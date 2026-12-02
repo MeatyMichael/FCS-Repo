@@ -15,6 +15,8 @@ Later on 1 Dec 2026 (with Claude): the numbers come from ui_helpers.tonight_over
 page uses too.
 Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
 (ui_helpers.ask_for_fleet()).
+Changed with Claude on 2 Dec 2026 (Cosmo: every charging bar in our blue tone): the texts under the charts
+say blue-teal instead of green (the charts are in grafiken.py).
 """
 
 from datetime import datetime, timedelta
@@ -96,8 +98,8 @@ strip_end = max(leaving).replace(minute=0) + (timedelta(hours=1) if max(leaving)
 strip = [i for i, hour in enumerate(hours) if hour < strip_end]
 plans_tonight = night_plans(plan)[0]
 if plans_tonight:
-    section("Charging schedule", "Top: the price of each hour, green where the fleet charges. Below: each "
-                                 "vehicle, grey while plugged in, green while charging, a mark when it leaves.")
+    section("Charging schedule", "Top: the price of each hour, blue-teal where the fleet charges. Below: each "
+                                 "vehicle, grey while plugged in, blue-teal while charging, a mark when it leaves.")
     with card("schedule"):
         domain = (hours[0], strip_end)
         night_prices = prices.iloc[strip]
@@ -221,8 +223,8 @@ else:
         if n % 2 == 0:
             columns = st.columns(2)   # a new row for every two cards, so a phone keeps the order
         vehicle_card(v, columns[n % 2])
-    st.caption("Battery bar: slate = on arrival, green = charged tonight, mark = what the next tour needs. "
-               "Hour row: green = charging, grey = in the depot, light = on the road.")
+    st.caption("Battery bar: slate = on arrival, blue-teal = charged tonight, mark = what the next tour needs. "
+               "Hour row: blue-teal = charging, grey = in the depot, light = on the road.")
 
 if note and note[0] == "caption":
     st.caption(note[1])

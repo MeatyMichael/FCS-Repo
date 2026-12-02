@@ -176,7 +176,7 @@ def test_home_is_the_start_page():
     """The app opens on Home (1 Dec 2026): one answer, the start button, and the same numbers as the other pages."""
     at = start_app()
     assert not at.exception, at.exception
-    assert any(m.value.startswith("## Charge tonight from ") for m in at.markdown)
+    assert any(m.value.startswith("Charge from ") for m in at.markdown)       # the gradient card (2 Dec 2026)
     assert any(b.label == "Start tonight" for b in at.button)
     home = kpis(at)
     at.switch_page("pages/0_Tonight.py").run()
@@ -185,7 +185,7 @@ def test_home_is_the_start_page():
     until = [label for label in home if label.startswith("Saved until")][0]
     assert home[until] == kpis(at)["Saved"]                      # the whole plan, as on the Plan page
     at.switch_page("pages/00_Home.py").run()
-    assert any(f"{saved_tonight} less" in m.value for m in at.markdown)
+    assert any(m.value == f"# {saved_tonight} saved" for m in at.markdown)
 
 
 def test_home_shows_where_the_ml_forecast_comes_in():
@@ -354,6 +354,59 @@ def test_menu_keeps_every_page():
     assert any(r.key == "tariff_id" for r in at.sidebar.radio)
 
 
+def test_home_design_of_the_mockup():
+    """Home of 2 Dec 2026 (Cosmo's mockup): the ring in the gradient card, icons on the key figures and the
+    open page as a pill in the menu."""
+    at = start_app()
+    assert not at.exception, at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert 'class="ring"><img src="data:image/svg+xml;base64,' in html
+    assert html.count('class="kpi-icon"') == 4
+    assert 'a[data-testid="stPageLink-NavLink"][href=""]' in html      # Home is open: its link is the pill
+
+
+def test_ring_shows_the_share():
+    """design.ring draws an SVG picture, sent as a data URL because st.html removes <svg> tags."""
+    import base64
+    import design
+    picture = design.ring(0.16, "vs. on arrival")
+    svg = base64.b64decode(picture.split("base64,")[1].split('"')[0]).decode("utf-8")
+    assert "&#8722;16%" in svg and "vs. on arrival" in svg
+    assert 'alt="16% vs. on arrival"' in picture
+    assert design.kpi_icon("Saved until Thu 24:00") == design.KPI_ICONS["Saved"]   # labels that start the same
+    assert design.kpi_icon("Something new") is None
+
+
+def test_charging_is_blue_in_every_chart():
+    """Cosmo, 2 Dec 2026: every charging bar in our blue tone (the blue-to-teal gradient of the cards)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import grafiken
+    for upright in (False, True):
+        stops = grafiken.charging_fill(upright).to_dict()["stops"]
+        assert stops[0]["color"] == "#1D5FD8" and stops[-1]["color"] == grafiken.TEAL
+    fig, ax = plt.subplots()
+    bars = ax.bar([0, 1, 2], [30, 20, 40])
+    limits = ax.get_xlim(), ax.get_ylim()
+    grafiken.gradient_bars(ax, [bars[1]])                    # the Prices page: one charging hour
+    assert (ax.get_xlim(), ax.get_ylim()) == limits           # the axes do not move to the picture
+    assert len(ax.images) == 1 and bars[1].get_facecolor()[3] == 0
+    plt.close(fig)
+
+
+def test_walkthrough_counts_what_is_done(monkeypatch):
+    """The set-up steps in the new look (2 Dec 2026): a welcome card that counts the steps already done."""
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    at = start_app()
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "0 of 3 done" in html and html.count('class="step-mark"') == 3
+    daten.save_setting("company_name", "Example AG")
+    at = start_app()
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "1 of 3 done" in html and 'class="step-mark done"' in html
+
+
 def switch_page_script():
     """A tiny app with only the switch (AppTest cannot click widgets of app.py's sidebar after the first run)."""
     import design
@@ -447,8 +500,18 @@ def test_pages_run_without_vans(monkeypatch, page):
 def test_home_offers_the_sample_fleet(monkeypatch):
     monkeypatch.setattr(daten, "START_EMPTY", True)
     at = start_app()                                  # opens Home
-    assert "Add your fleet to start" in " ".join(m.value for m in at.markdown)
+    words = " ".join(m.value for m in at.markdown)
+    assert "Get started in 3 steps" in words and words.count("Step ") == 3     # nothing done yet
     button(at, "Load the sample fleet").click().run()
     assert not at.exception, at.exception
     assert len(at.session_state.fleet) == 4
-    assert "Add your fleet to start" not in " ".join(m.value for m in at.markdown)
+    assert "Get started in 3 steps" not in " ".join(m.value for m in at.markdown)
+
+
+def test_set_up_steps_tick_off_what_is_done(monkeypatch):
+    """2 Dec 2026 (Cosmo): step 1 company, step 2 tariff, step 3 vehicles; a saved company counts as done."""
+    monkeypatch.setattr(daten, "START_EMPTY", True)
+    daten.save_setting("company_name", "Example AG")
+    at = start_app()
+    words = " ".join(m.value for m in at.markdown)
+    assert "Saved: Example AG" in words and words.count("Step ") == 2

@@ -10,7 +10,12 @@ ui_helpers.tonight_overview(), the same as on the Tonight page.
 Changed with Claude on 2 Dec 2026: the price curve ends where the plan ends (ui_helpers.plan_end(): where the ML
 forecast ends), and its legend only names the kinds of prices the curve shows.
 Later on 2 Dec 2026 (Cosmo: the app starts with an empty fleet): without vehicles, Home asks for the fleet and
-offers "Load the sample fleet" (ui_helpers.ask_for_fleet()).
+offers "Load the sample fleet" (ui_helpers.ask_for_fleet()). Later (Cosmo): as three set-up steps (company,
+tariff, vehicles) that tick themselves off.
+Redesigned with Claude on 2 Dec 2026 (Cosmo's mockup): the answer in a blue-teal card with a ring (how much less
+than charging on arrival), four key figures with icons, and "When each vehicle charges" (grafiken.vehicle_timeline()).
+Later on 2 Dec 2026 (Cosmo): the set-up steps in the same look (a blue-teal welcome card and one card
+per step, ui_helpers.set_up_steps()); the hours the fleet charges are blue-teal like in every chart.
 """
 
 from datetime import datetime, timedelta
@@ -21,7 +26,7 @@ import streamlit as st
 import grafiken
 import modell
 from daten import TZ, database_ready, ml_forecast_until, published_until
-from design import badge, card, page_header, section
+from design import badge, card, kpi_row, page_header, ring, section
 from ui_helpers import (ask_for_fleet, charger_note, company, data_badges, fleet_plan, init_state, no_fleet_yet,
                         start_night, tonight_overview)
 
@@ -39,7 +44,7 @@ plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:
     page_header(greeting, SUBTITLE, eyebrow)
     if no_fleet_yet():   # a new user: add your own vehicles or load the sample fleet
-        ask_for_fleet("home")
+        ask_for_fleet("home", steps=True)   # step 1 company, step 2 tariff, step 3 vehicles
     else:
         with card("hero"):
             st.markdown("### Fix the fleet table to get tonight's plan")
@@ -51,26 +56,34 @@ overview = tonight_overview(plan)
 prices, problems, hours = plan["prices"], overview["problems"], overview["charging_hours"]
 page_header(greeting, SUBTITLE, eyebrow, status=data_badges(prices))
 
-# --- 1. The answer: when to charge, what it costs and saves, and whether every vehicle is ready ---------
-with card("hero"):
-    words, figures = st.columns([1.7, 1], vertical_alignment="center", gap="medium")
+# --- 1. The answer in a blue-teal card: what tonight saves, when to charge, whether every vehicle is ready ----
+# (2 Dec 2026, Cosmo's mockup; the look is in design.py, key "hero")
+vehicles = overview["vehicles"]
+share = overview["saved"] / overview["on_arrival"] if overview["on_arrival"] > 0 else 0   # e.g. 0.16 = 16 % less
+with st.container(key="hero"):
+    words, picture = st.columns([2.7, 1], vertical_alignment="center", gap="medium")
     with words:
-        if hours:
-            st.markdown(f"## Charge tonight from {hours[0]:%H:%M} to {hours[-1] + timedelta(hours=1):%H:%M}")
-        else:
-            st.markdown("## No charging needed tonight")
+        st.caption("Tonight's plan")
         if overview["saved"] >= 0.01:
-            st.markdown(f"It costs **CHF {overview['chf']:.2f}**, :green[**CHF {overview['saved']:.2f} less**] "
-                        "than charging the moment the vans arrive.")
+            st.markdown(f"# CHF {overview['saved']:.2f} saved")
         elif hours:
-            st.markdown(f"It costs **CHF {overview['chf']:.2f}**, the same as charging on arrival.")
-        vehicles = overview["vehicles"]
+            st.markdown(f"# CHF {overview['chf']:.2f} tonight")
+        else:
+            st.markdown("# No charging needed tonight")
+        if hours:
+            window = f"Charge from {hours[0]:%H:%M} to {hours[-1] + timedelta(hours=1):%H:%M}"
+            if overview["saved"] >= 0.01:
+                st.markdown(f"{window} · costs CHF {overview['chf']:.2f} instead of {overview['on_arrival']:.2f}")
+            else:
+                st.markdown(f"{window} · the same as charging the moment the vans arrive")
+        # Ready or not, as a small pill (red if a vehicle cannot be ready in time)
         if problems:
-            st.markdown(badge(f"{len(problems)} of {len(vehicles)} vehicles cannot be ready in time", "bad", "error"))
+            st.html(f'<span class="pill bad">⚠ {len(problems)} of {len(vehicles)} vehicles cannot be ready '
+                    'in time</span>')
         else:
             first = min(v["departure"] for v in vehicles)
-            st.markdown(badge(f"All {len(vehicles)} vehicles ready · the first leaves {first:%a %H:%M}",
-                              "good", "check_circle"))
+            st.html(f'<span class="pill">✓ All {len(vehicles)} vehicles ready · first leaves '
+                    f'{first:%a %H:%M}</span>')
         actions = st.container(horizontal=True, gap="small")
         if actions.button("Start tonight", type="primary", icon=":material/play_arrow:",
                           help="Send tonight's plan to the depot and watch each van charge, hour by hour."):
@@ -78,14 +91,39 @@ with card("hero"):
             st.switch_page("pages/4_Depot.py")
         if actions.button("See each vehicle", icon=":material/arrow_forward:"):
             st.switch_page("pages/0_Tonight.py")
-    with figures:
-        # Two numbers that answer "is it worth it?": the saving of the whole plan and the cheapest hour
-        st.metric(f"Saved until {overview['until']}", f"CHF {overview['whole_plan']:.2f}",
-                  help="Tonight and the next nights together, the same as on the Charging plan page.")
-        night = prices[(prices["ts"] >= plan["start"]) & (prices["ts"] < overview["night_end"])]
-        cheapest = night.loc[night["rp_kwh"].idxmin()]
-        st.metric("Cheapest hour tonight", f"{cheapest['ts']:%H:%M}", f"{cheapest['rp_kwh']:.1f} Rp./kWh",
-                  delta_color="green", delta_arrow="off")
+    if hours:   # the ring: how much less than charging on arrival
+        picture.html(ring(share, "vs. on arrival"))
+
+# --- Four key figures with icons ------------------------------------------------------------------------
+night = prices[(prices["ts"] >= plan["start"]) & (prices["ts"] < overview["night_end"])]
+cheapest = night.loc[night["rp_kwh"].idxmin()]
+nights = (plan["end"].date() - plan["start"].date()).days          # e.g. Wed to Sat 00:00 = 3 nights
+ours = modell.notebook_results("Hold-out")                          # the test of the ML model (Forecast page)
+lightgbm = ours[(ours["model"] == "LightGBM") & (ours["horizon"] == "D+2")].iloc[0]
+kpi_row([
+    dict(label="Cheapest hour", value=f"{cheapest['ts']:%H:%M}", note=f"{cheapest['rp_kwh']:.1f} Rp./kWh",
+         tone="good"),
+    dict(label="Energy tonight", value=f"{overview['kwh']:.0f} kWh", note=f"{len(overview['planned'])} vehicles",
+         tone="info"),
+    dict(label=f"Saved until {overview['until']}", value=f"CHF {overview['whole_plan']:.2f}",
+         note=f"next {nights} nights", tone="good",
+         help="Tonight and the next nights together, the same as on the Charging plan page."),
+    dict(label="Forecast accuracy", value=f"±{lightgbm['mae']:.1f} Rp.",
+         note=f"{lightgbm['improvement']:.0%} better than the rule", tone="good",
+         help="How far the ML forecast of the day after tomorrow was off on average, in a test on past days "
+              "(Forecast page)."),
+])
+
+# --- When each vehicle charges tonight: blue-teal bars on the night ---------------------------------------
+if vehicles:
+    section("When each vehicle charges")
+    with card("vehicle-timeline"):
+        tonight = [v for v in vehicles if v["departure"] <= overview["night_end"]] or vehicles
+        last_out = max(v["departure"] for v in tonight)
+        rows = [{"name": v["name"], "sessions": v["sessions"],
+                 "label": f"{v['kwh']:.0f} kWh · CHF {v['chf']:.2f}"} for v in tonight]
+        st.altair_chart(grafiken.vehicle_timeline(rows, (plan["start"], last_out)), width="stretch")
+        st.caption("Blue-teal = charging. The plan picks each vehicle's hours so it is ready when it leaves.")
 
 # --- 2. Only what needs attention (nothing to show = a short green line) ---------------------------
 todo = [(f"**{v['name']}** {v['r']['error']}", "pages/2_Fleet.py", "Change it on the Fleet page") for v in problems]
@@ -126,7 +164,7 @@ if SHOW_PRICE_CURVE:
         # The legend names only what the curve shows: last week's prices appear only without a new forecast
         shown = prices[(prices["ts"] >= domain[0]) & (prices["ts"] < domain[1])]
         stand_in = shown["is_forecast"] & (shown["ts"] > ml_until if ml_until is not None else True)
-        legend = [":green[■] the fleet charges", ":gray[━] published by the exchange"]
+        legend = [":blue[■] the fleet charges", ":gray[━] published by the exchange"]
         if (shown["is_forecast"] & ~stand_in).any():
             legend.append(":blue[╍] ML forecast")
         if stand_in.any():
