@@ -7,6 +7,7 @@ Run them with:  pytest tests/test_fleet_page.py
 """
 
 import io
+import json
 from datetime import date, time
 from pathlib import Path
 
@@ -82,10 +83,27 @@ def test_all_views_keep_all_columns():
     at = fleet_page()
     view = at.segmented_control[0]
     assert "Overview" in view.value            # Overview first
-    for option in view.options[1:]:            # Vehicles, Weekly routes
-        view.set_value(option).run()
+    # AppTest shows the options without their icon, the value needs the whole label (fixed 2 Dec 2026)
+    for option in [":material/local_shipping: Vehicles", ":material/route: Weekly routes (km)"]:
+        at.segmented_control[0].set_value(option).run()
         assert not at.exception, at.exception
+        assert at.segmented_control[0].value == option
         assert "km_mon" in at.session_state.fleet and "depot_arrival" in at.session_state.fleet
+
+
+def test_day_stop_is_in_the_vehicles_view():
+    """Arrival and departure can be changed in one view only: the day stop is part of "Vehicles" (2 Dec 2026)."""
+    at = fleet_page()
+    view = at.segmented_control[0]
+    assert len(view.options) == 3 and "Day stops" not in view.options
+    # The options in AppTest are shown without their icon, the value needs the whole label
+    view.set_value(":material/local_shipping: Vehicles").run()
+    assert not at.exception, at.exception
+    editor = at.dataframe[0].proto                                 # the table editor of this view
+    assert list(editor.column_order) == ["name", "type", "depot_arrival", "depot_departure", "stop_from",
+                                         "stop_until", "battery_percent", "min_reserve_percent"]
+    labels = json.loads(editor.columns)
+    assert [labels[c]["label"] for c in ["stop_from", "stop_until"]] == ["Stop from", "Stop until"]
 
 
 def test_overview_numbers():

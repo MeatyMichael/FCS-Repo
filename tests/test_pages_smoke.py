@@ -418,3 +418,18 @@ def test_plan_ends_where_the_prices_end(monkeypatch, published, ml_until, end):
                         lambda: None if ml_until is None else pd.Timestamp(ml_until, tz=daten.TZ))
     start = datetime(2026, 12, 2, 18, 0, tzinfo=daten.TZ)        # Wednesday, the first van arrives
     assert ui_helpers.plan_end(start) == pd.Timestamp(end, tz=daten.TZ)
+
+
+def test_prices_page_shows_the_next_night():
+    """2 Dec 2026 (Cosmo): one chart of the coming night across midnight instead of a choice of Today / Tomorrow."""
+    at = start_app()
+    at.switch_page("pages/1_Prices.py").run()
+    assert not at.exception, at.exception
+    assert not at.segmented_control                 # no Today / Tomorrow any more
+    night = table_with(at, "charging")              # the table "The night as a table"
+    midnight = pd.Timestamp(datetime.now(daten.TZ).date() + timedelta(days=1), tz=daten.TZ)
+    assert night["ts"].iloc[0] < midnight <= night["ts"].iloc[-1]     # tonight and tomorrow morning
+    assert (night["ts"].diff().dropna() == pd.Timedelta(hours=1)).all()   # every hour, none missing
+    assert night["charging"].any()                  # the sample fleet charges tonight (green bars)
+    words = " ".join(m.value for m in at.markdown)
+    assert "The fleet charges tonight" in words
