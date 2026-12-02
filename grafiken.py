@@ -232,16 +232,6 @@ def hour_strip(cells):
     ).properties(background=BACKGROUND, height=66)   # Streamlit fits boxes and labels into 66 px: boxes about 18 px
 
 
-def consumption_chart(meter):
-    """kWh charged per night and van over the last days (stacked bars)."""
-    return alt.Chart(meter).mark_bar().encode(
-        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b")),
-        y=alt.Y("sum(kwh):Q", title="kWh per night"),
-        color=alt.Color("name:N", title="Van", scale=alt.Scale(range=VAN_COLOURS)),
-        tooltip=["name", alt.Tooltip("date:T", format="%a %d %b"), "kwh"],
-    ).properties(background=BACKGROUND, height=260)
-
-
 def forecast_errors(results):
     """Forecast page: average error (MAE) of every model, one bar per model and day.
 
