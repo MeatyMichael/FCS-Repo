@@ -1,5 +1,5 @@
 """
-Page 3 · Plan - when each vehicle charges, from tonight until the prices end (role B, Cosmo).
+Page 3 · Plan - when each vehicle charges, from tonight until the prices end (Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The page never computes a plan itself: it shows ui_helpers.fleet_plan() (plan_fleet() from
@@ -163,7 +163,7 @@ now = datetime.now(TZ).replace(minute=0, second=0, microsecond=0)
 price_now = get_prices(st.session_state.tariff_id, now, now + timedelta(hours=1))["rp_kwh"].iloc[0]
 
 # --- B. How good the plan is: four key figures ---------------------------------------------------
-# Show answer in a big number
+# Show answer in a big number, saving as a share and all planned in kWh
 # (four key figure cards, the saving first)
 saved_total = arrival_total - plan_total
 share = saved_total / arrival_total if arrival_total > 0 and saved_total > 0 else 0
@@ -200,12 +200,12 @@ with card("nights"):
         st.markdown(f":gray[No vehicle needs to charge before {until}: the batteries already cover every tour "
                     "in the plan.]")
     else:
-        nights["night"] = [night_of(hour) for hour in nights["ts"]]
+        nights["night"] = [night_of(hour) for hour in nights["ts"]] # new column, night of each hour 
         nights["chf"] = [kwh * price_of[hour] / 100 for hour, kwh in zip(nights["ts"], nights["kwh"])]
         by_night = nights.groupby("night", sort=False).agg(kwh=("kwh", "sum"), chf=("chf", "sum"),
                                                            vehicles=("name", "nunique")).reset_index()
-        by_night["rp_kwh"] = by_night["chf"] / by_night["kwh"] * 100
-        st.dataframe(by_night, hide_index=True, width="stretch",
+        by_night["rp_kwh"] = by_night["chf"] / by_night["kwh"] * 100 # average price per night 
+        st.dataframe(by_night, hide_index=True, width="stretch", # shows the table 
                      column_config={"night": st.column_config.TextColumn("Night"),
                                     "kwh": st.column_config.ProgressColumn("Energy (kWh)", format="%.0f",
                                                                            min_value=0,
@@ -238,7 +238,7 @@ with card("vehicles"):
             by_night_text.setdefault(label, []).append(f"{'≈ ' if forecast else ''}{begin:%H:%M}–{finish:%H:%M}")
         c2.markdown("  \n".join(f":gray[{label}] " + ", ".join(times) for label, times in by_night_text.items())
                     if by_night_text else ":gray[No charging needed]")
-        c3.progress(min(1.0, card_data["soc"] / 100),
+        c3.progress(min(1.0, card_data["soc"] / 100), # a progress bar with battery level when the vehicle leaves 
                     text=f"{card_data['departure']:%a %H:%M} · {card_data['soc']:.0f} %")
         c4.markdown(badge(f"CHF {card_data['saved']:.2f}", "good") if card_data["saved"] >= 0.01
                     else badge("CHF 0.00", "idle"))
@@ -262,7 +262,7 @@ section("Hour by hour", "Bars: kWh per vehicle and hour. Line: price in Rp./kWh,
 # The switch shows the same kWh twice: in our plan, and if every vehicle charged on arrival.
 view = st.segmented_control("Show", ["Our plan", "Charging on arrival"], default="Our plan",
                             required=True, label_visibility="collapsed")
-shown = arrival_load if view == "Charging on arrival" else load
+shown = arrival_load if view == "Charging on arrival" else load # turns the list into a table 
 shown = pd.DataFrame(shown, columns=["ts", "ts_end", "name", "kwh"])  # columns also when empty
 with card("hour-by-hour"):
     st.altair_chart(grafiken.fleet_load_chart(shown, prices), width="stretch")
@@ -283,7 +283,7 @@ with st.expander("All numbers", icon=":material/table:"):
                  | {"% when it leaves": st.column_config.NumberColumn(format="%.0f %%")})
     st.caption(f"kWh from the grid, with {1 - ETA:.0%} charging losses. Tours: what the tours in the plan use.")
 
-with st.expander("One vehicle in detail", icon=":material/battery_charging_full:"):
+with st.expander("One vehicle in detail", icon=":material/battery_charging_full:"): # an expander for one vehicle 
     chosen = st.selectbox("Vehicle", [r["name"] for r in planned])
     r = next(r for r in planned if r["name"] == chosen)   # next() = the first result with that name
     percent = [energy / r["battery_kwh"] * 100 for energy in r["curve"]]
