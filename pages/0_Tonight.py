@@ -1,7 +1,7 @@
 """
 Page 0 · Tonight - the start page: tonight in the depot at a glance (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic), from team feedback and a design proposal from the team.
+AI notice: Code created with Claude (Anthropic), from team feedback and a design proposal from the team. Reviewed and adapted by Cosmo 
 What tonight costs and saves at the top (four key figure cards), the charging schedule of the whole fleet
 with tonight's prices above it, then one card per vehicle with its battery on arrival (it can be changed
 right here), when it charges and how full it leaves. A big fleet gets a list instead.
@@ -16,13 +16,13 @@ import streamlit as st
 
 import grafiken
 from daten import TZ
-from design import badge, card, kpi_row, page_header, section
+from design import badge, card, kpi_row, page_header, section 
 from ui_helpers import (ask_for_fleet, charger_note, charging_windows, company, data_badges, fleet_plan, init_state,
                         night_plans, no_fleet_yet, set_battery, start_night, tonight_overview)
 
 init_state()
 now = datetime.now(TZ)
-profile = company()
+profile = company() # company profile for the header line 
 BIG_FLEET = 6   # more vehicles than this: a list instead of cards, so the page stays short
 TITLE = "Tonight's charging plan"
 # One sentence for someone who opens the app for the first time: what VOLT does
@@ -31,7 +31,7 @@ eyebrow = f"{now:%A %d %B}" + (f" · {profile['company_name']}" if profile["comp
 
 plan = fleet_plan()   # None: no vans yet, or the fleet table has mistakes
 if plan is None:
-    page_header(TITLE, INTRO, eyebrow)
+    page_header(TITLE, INTRO, eyebrow) # either add your fleet or a hint to fix the table 
     if no_fleet_yet():
         ask_for_fleet("tonight")
     else:
@@ -41,7 +41,7 @@ if plan is None:
     st.stop()
 
 prices = plan["prices"]
-hours = list(prices["ts"])
+hours = list(prices["ts"]) # list of the prices hours
 
 # --- Each vehicle tonight, and the numbers on top: what charging tonight costs and saves ----------
 overview = tonight_overview(plan)   # ui_helpers.py, the same numbers as on the Home page
@@ -51,50 +51,50 @@ on_arrival, saved_tonight, whole_plan = overview["on_arrival"], overview["saved"
 until, charging_hours, night_end = overview["until"], overview["charging_hours"], overview["night_end"]
 
 # --- Header: date, title, how up to date the prices are, and the status of the plan --------------
-plan_status = (badge(f"{len(problems)} not ready", "bad", "error") if problems
+plan_status = (badge(f"{len(problems)} not ready", "bad", "error") if problems # red pill if there are problems otherwise green "optimized"
                else badge("Optimized", "good", "check_circle"))
 page_header(TITLE, INTRO, eyebrow, status=data_badges(prices) + " " + plan_status)
 
 # --- Four key figures --------------------------------------------------------------------------
-share = saved_tonight / on_arrival if on_arrival > 0 and saved_tonight > 0 else 0
-ready = len(vehicles) - len(problems)
+share = saved_tonight / on_arrival if on_arrival > 0 and saved_tonight > 0 else 0 # savings as a share, 0 if there is nothing to compare 
+ready = len(vehicles) - len(problems) # how many vehicles will be ready 
 window = charging_windows(charging_hours) if charging_hours else "No charging needed"   # e.g. "23:00–00:00"
 kpi_row([
-    dict(label="Charging cost tonight", value=f"CHF {chf_tonight:.2f}",
+    dict(label="Charging cost tonight", value=f"CHF {chf_tonight:.2f}", # the following are key figure cards (each a dictionary) 
          note=f"CHF {on_arrival:.2f} on arrival",
          help="What tonight's charging costs with the plan: exchange price plus your tariff."),
     dict(label="Saved tonight", value=f"CHF {saved_tonight:.2f}" if saved_tonight >= 0.01 else "CHF 0.00",
          note=f"{share:.0%} less than on arrival" if share else "Same as on arrival", tone="good" if share else None,
          help="Charging on arrival = every van charges at full power the moment it is plugged in."),
     dict(label="Energy scheduled", value=f"{kwh_tonight:.0f} kWh",
-         note=f"{window} · {chf_tonight / kwh_tonight * 100:.1f} Rp./kWh" if kwh_tonight >= 0.05 else window,
+         note=f"{window} · {chf_tonight / kwh_tonight * 100:.1f} Rp./kWh" if kwh_tonight >= 0.05 else window, # average price of tonight 
          help="kWh from the grid tonight, and the average price of these kWh."),
     dict(label="Fleet readiness", value=f"{ready} / {len(vehicles)}",
          note="Ready before they leave" if not problems else f"{len(problems)} cannot be ready in time",
          tone="good" if not problems else "bad"),
 ])
 if planned:
-    st.caption(f"Until {until} the whole plan saves CHF {whole_plan:.2f}, see the Charging plan page.")
+    st.caption(f"Until {until} the whole plan saves CHF {whole_plan:.2f}, see the Charging plan page.") # saving of the whole plan 
 
-note = charger_note(plan)                      # too few chargers, or the vehicles share them
+note = charger_note(plan)                      # too few chargers, or the vehicles share them gives out a yellow warning 
 if note and note[0] == "warning":
     st.warning(note[1], icon=":material/warning:")
 
 # --- The charging schedule of the whole fleet ----------------------------------------------------
 # The hours shown: from the first arrival until the last vehicle leaves
-leaving = [v["departure"] for v in vehicles if v["departure"] <= night_end] or [night_end]
-strip_end = max(leaving).replace(minute=0) + (timedelta(hours=1) if max(leaving).minute else timedelta(0))
+leaving = [v["departure"] for v in vehicles if v["departure"] <= night_end] or [night_end] # when the vehicals that leave before noon tomorrow, leave. 
+strip_end = max(leaving).replace(minute=0) + (timedelta(hours=1) if max(leaving).minute else timedelta(0)) # last departure rounded up to a full hour 
 strip = [i for i, hour in enumerate(hours) if hour < strip_end]
 plans_tonight = night_plans(plan)[0]
 if plans_tonight:
     section("Charging schedule", "Top: the price of each hour, blue-teal where the fleet charges. Below: each "
                                  "vehicle, grey while plugged in, blue-teal while charging, a mark when it leaves.")
-    with card("schedule"):
+    with card("schedule"): # time range of both charts so they line up. 
         domain = (hours[0], strip_end)
         night_prices = prices.iloc[strip]
         st.altair_chart(grafiken.night_price_chart(night_prices, set(charging_hours), domain), width="stretch")
         st.altair_chart(grafiken.timeline_chart(plans_tonight, domain=domain), width="stretch")
-        if night_prices["is_forecast"].any():
+        if night_prices["is_forecast"].any(): # a note if some prices are forecasts 
             st.caption("Some hours are planned with forecast prices (≈): the exchange publishes "
                        "tomorrow's prices at about 13:00.")
 
@@ -102,9 +102,9 @@ if plans_tonight:
 section("Vehicles", "Type in how full each van arrives; the plan updates at once.")
 
 
-def battery_changed(name):
+def battery_changed(name): # gets vehicle name through args (line 157). 
     """Callback of a battery box: keep the new level, the page then plans again with it."""
-    percent = st.session_state[f"battery {name}"]
+    percent = st.session_state[f"battery {name}"] # value the user typed
     if percent is not None:
         set_battery(name, percent)
         st.toast(f"{name}: arrives with {percent:.0f} %. The plan is updated.", icon=":material/battery_charging_full:")
@@ -113,11 +113,11 @@ def battery_changed(name):
 def list_changed(names):
     """Callback of the list (big fleets): the same for every battery that was changed in it."""
     for row, change in st.session_state.tonight_list["edited_rows"].items():
-        if change.get("Arrives with") is not None:
+        if change.get("Arrives with") is not None: # if that has been changed, save the new battery level for that vehicle. 
             set_battery(names[row], change["Arrives with"])
 
 
-def status(v):
+def status(v): # short status check and its colour
     """The short status of a vehicle and its meaning, e.g. ("Ready 05:00", "good")."""
     if v["r"]["error"]:
         return "Not ready in time", "bad"
@@ -130,12 +130,12 @@ def status(v):
 
 def leaves_text(v):
     """The last line of a card: when it leaves and how full, against what its next tour needs."""
-    if v["r"]["error"]:
+    if v["r"]["error"]: # show the reason in red 
         return f":red[:material/error:] {v['name']} {v['r']['error']}"
-    if not v["r"]["trips"]:
+    if not v["r"]["trips"]: # no tour until the plan ends 
         return f":material/event_busy: No tour until {until}."
     return (f":green[:material/check_circle:] Leaves **{v['departure']:%a %H:%M}** with **{v['soc']:.0f} %** · "
-            f"next tour needs {v['tour']:.0f} %")
+            f"next tour needs {v['tour']:.0f} %") # what the next tour needs, when it leaves and how full it leaves 
 
 
 def vehicle_card(v, parent):
@@ -143,7 +143,7 @@ def vehicle_card(v, parent):
     r = v["r"]
     with card(f"vehicle-{v['name']}", parent):
         # Header: name, type and arrival on the left, the status on the right (one row, also on a phone)
-        head = st.container(horizontal=True, vertical_alignment="top")
+        head = st.container(horizontal=True, vertical_alignment="top") # the following display the header row, name and type on the left, status badge on the right 
         left = head.container(gap=None)
         left.markdown(f"**{v['name']}**")
         left.caption(f"{r['type']} · arrives {r['plug_in']:%H:%M}")
@@ -156,14 +156,14 @@ def vehicle_card(v, parent):
                           value=int(round(r["battery_percent"])), key=f"battery {v['name']}",
                           label_visibility="collapsed", on_change=battery_changed, args=(v["name"],), width=120)
         line.markdown(f"% → **{v['soc']:.0f} %**", width="content")
-        st.altair_chart(grafiken.battery_bar(r["battery_percent"], v["soc"], v["tour"]), width="stretch")
+        st.altair_chart(grafiken.battery_bar(r["battery_percent"], v["soc"], v["tour"]), width="stretch") # a small bar displaying; on arrival, charged tonight and what the next tour needs 
         # When it charges, how much and what it costs
         if v["sessions"]:
             # ≈ = the hour's price is a forecast, the exchange has not published it yet
             times = ", ".join(f"{'≈ ' if forecast else ''}{b:%H:%M}–{e:%H:%M}" for b, e, _, forecast in v["sessions"])
             st.markdown(f":gray[Charges] **{times}**  \n"
                         f":gray[Energy] **{v['kwh']:.0f} kWh** · :gray[Cost] **CHF {v['chf']:.2f}**")
-        elif v["kwh_later"] >= 0.05:
+        elif v["kwh_later"] >= 0.05: # Otherwise later charge during the night or nothing to charge 
             st.markdown(f"Not tonight: it charges {v['kwh_later']:.0f} kWh in a later, cheaper night.")
         else:
             st.markdown("Nothing to charge, the battery is full enough.")
@@ -191,7 +191,7 @@ if choice.endswith("List"):
              "kWh": v["kwh"], "CHF": v["chf"], "Leaves": f"{v['departure']:%a %H:%M}", "Leaves with": v["soc"],
              "Status": status(v)[0]}
             for v in vehicles]
-    st.data_editor(pd.DataFrame(rows), key="tonight_list", hide_index=True, width="stretch",
+    st.data_editor(pd.DataFrame(rows), key="tonight_list", hide_index=True, width="stretch", # the following code lists the tables that can not be changed only "arrives with" can be changed. 
                    disabled=["Vehicle", "Charges", "kWh", "CHF", "Leaves", "Leaves with", "Status"],
                    on_change=list_changed, args=([v["name"] for v in vehicles],),
                    column_config={   # widths in pixels, so every column fits on a laptop
@@ -212,7 +212,7 @@ else:
         if n % 2 == 0:
             columns = st.columns(2)   # a new row for every two cards, so a phone keeps the order
         vehicle_card(v, columns[n % 2])
-    st.caption("Battery bar: slate = on arrival, blue-teal = charged tonight, mark = what the next tour needs. "
+    st.caption("Battery bar: slate = on arrival, blue-teal = charged tonight, mark = what the next tour needs. " # explains the colours
                "Hour row: blue-teal = charging, grey = in the depot, light = on the road.")
 
 if note and note[0] == "caption":
@@ -221,9 +221,9 @@ if note and note[0] == "caption":
 # --- The details, folded away ------------------------------------------------------------------
 with st.expander("More about tonight", icon=":material/info:"):
     first_leave = min([v["departure"] for v in vehicles] + [night_end])
-    night = prices[(prices["ts"] >= plan["start"]) & (prices["ts"] < first_leave)]
+    night = prices[(prices["ts"] >= plan["start"]) & (prices["ts"] < first_leave)] # prices from the start until the first departure 
     m1, m2, m3 = st.columns(3)
-    if not night.empty:
+    if not night.empty: # cheapest hour tonight shows a label a value and a small text underneath
         cheapest = night.loc[night["rp_kwh"].idxmin()]
         m1.metric("Cheapest hour tonight", f"{cheapest['ts']:%H:%M}", f"{cheapest['rp_kwh']:.1f} Rp./kWh",
                   delta_color="off", delta_arrow="off")
@@ -231,7 +231,7 @@ with st.expander("More about tonight", icon=":material/info:"):
     m2.metric("First vehicle leaves", f"{leaves_first['departure']:%H:%M}" if leaves_first["departure"] < night_end
               else f"{leaves_first['departure']:%a %H:%M}", leaves_first["name"],
               delta_color="off", delta_arrow="off")
-    # Winter mode: the temperature on the road on the day of the first tour
+    # Winter mode: the temperature on the road on the day of the first tour, is important because the weather can impact how effective the battery of an EV is. 
     factors = plan["factors"]
     day = first_leave.date()
     if factors is None:
@@ -246,7 +246,7 @@ with st.expander("More about tonight", icon=":material/info:"):
         m3.metric("Winter mode", "On", "no weather forecast yet", delta_color="off", delta_arrow="off")
 
 # --- Where to go next ------------------------------------------------------------------------
-actions = st.container(horizontal=True, gap="small")
+actions = st.container(horizontal=True, gap="small") # the following lines of code create three buttons at the bottom of the page, start the night, charging plan page and prices page 
 if actions.button("Start tonight", type="primary", icon=":material/play_arrow:",
                   help="Watch tonight's plan in the simulated depot, hour by hour."):
     start_night(plan)                          # tonight's plan goes to the Depot page
