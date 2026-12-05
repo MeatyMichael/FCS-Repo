@@ -102,7 +102,7 @@ def set_up_steps(page):
 
     A step that is already done gets a green tick. Steps 1 and 2 have example values, so only
     step 3 (the vehicles) is needed before Home shows tonight's plan.
-    In the look of Cosmo's mockup (later on 2 Dec): a blue-teal welcome card, then one card per step.
+    In the look of Cosmo's mockup: a blue-teal welcome card, then one card per step.
     """
     profile = company()
     tariff = chosen_tariff()
