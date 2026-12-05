@@ -1,5 +1,5 @@
 """
-Page 1 · Prices - shows when electricity is cheap (role B, Cosmo).
+Page 1 · Prices - shows when electricity is cheap (Cosmo).
 
 Inspiration for the design and layout was taken from weather apps, like MeteoSwiss and Apple Weather.
 The layout follows these points:
@@ -13,13 +13,13 @@ The chart of the next night: published prices are solid bars, hours the exchange
 """
 from datetime import datetime, timedelta
 
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt # shortend matplotlib.pyplot to plt 
 import streamlit as st
-from matplotlib.colors import to_rgba
+from matplotlib.colors import to_rgba # turns a colour into ( red, green, trasnparency) used for the light forecast bars
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-import grafiken
+import grafiken # our chart module, colours and gradient
 from daten import TZ, get_prices, ml_forecast_until
 from design import card, kpi_row, page_header, section
 from ladeplanung import sessions
@@ -28,15 +28,15 @@ from ui_helpers import (chosen_tariff, complete_rows, data_badges, depot_window,
 
 init_state()  # so the page also works when it is opened directly
 
-tariff = chosen_tariff()
-arrive, leave = depot_window(complete_rows(st.session_state.fleet))  # e.g. 19 and 6
+tariff = chosen_tariff() # tariff chosen in the sidebar
+arrive, leave = depot_window(complete_rows(st.session_state.fleet))  # e.g. 19 and 6 / full hours when all vans are in the depot 
 today = datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0)
 tomorrow = today + timedelta(days=1)
 
 header = st.container()   # status: the badges, see below
 
 # Tonight = from the hour all vans are back until the first one leaves.
-tonight = get_prices(st.session_state.tariff_id, today + timedelta(hours=arrive),
+tonight = get_prices(st.session_state.tariff_id, today + timedelta(hours=arrive), # prices of tonight 
                      tomorrow + timedelta(hours=leave))
 # The cheapest hour, and the first hour when all vans are back: the difference is
 # what waiting saves per kWh
@@ -55,7 +55,7 @@ kpi_row([
          note=f"{best['rp_kwh']:.1f} Rp./kWh"),
     dict(label="When all vans are back", value=f"{first['rp_kwh']:.1f} Rp.", note=f"per kWh at {first['ts']:%H:%M}",
          help="The price when all vans are back and charging on arrival would start."),
-    dict(label="Waiting saves", value=f"{max(difference, 0):.1f} Rp.",
+    dict(label="Waiting saves", value=f"{max(difference, 0):.1f} Rp.", # never shows a negative saving
          note=f"per kWh, {best['ts']:%H:%M} instead of {first['ts']:%H:%M}" if difference >= 0.5
          else "Tonight the price hardly changes",
          help="Waiting for the cheap hours is what the plan does."),
@@ -63,12 +63,12 @@ kpi_row([
          note=f"per kWh, {arrive:02d}:00–{leave:02d}:00"),
 ])
 
-section("Tonight, hour by hour", "Rp./kWh. Green: cheapest third of the night, red: most expensive third. "
+section("Tonight, hour by hour", "Rp./kWh. Green: cheapest third of the night, red: most expensive third. " # section title with an explanation of the colours
                                  "≈ = forecast, the exchange has not published this hour yet.")
 hours_card = card("tonight-hours")
 # One row of small boxes, one per hour. horizontal=True puts them side by side; wrap=False keeps them in
 # one row that scrolls sideways when the screen is too narrow (a phone), like the hours in a weather app.
-row = hours_card.container(horizontal=True, wrap=False, horizontal_alignment="distribute")
+row = hours_card.container(horizontal=True, wrap=False, horizontal_alignment="distribute") 
 levels = price_levels(tonight["rp_kwh"])
 # zip() walks through the hours and the colours at the same time
 for (_, hour), level in zip(tonight.iterrows(), levels):
@@ -103,7 +103,7 @@ ml_until = ml_forecast_until()
 forecast = night[night["is_forecast"]]
 stand_in = forecast["ts"] > ml_until if ml_until is not None else forecast["is_forecast"]
 forecast_label = "≈ estimate (last week's prices)" if stand_in.any() else "≈ ML forecast"
-if forecast.empty:
+if forecast.empty: # the following rows shows a text under the section title, all published or which forecast is used. 
     night_note = "Rp./kWh. The exchange has published every hour of this night."
 else:
     what = "an estimate from last week's prices" if stand_in.any() else "our ML forecast"
@@ -119,7 +119,7 @@ night["colour"] = [grafiken.BLUE if charging else grafiken.GREY for charging in 
 published = night[~night["is_forecast"]]
 forecast = night[night["is_forecast"]]
 
-fig, ax = plt.subplots(figsize=(10, 3.2))
+fig, ax = plt.subplots(figsize=(10, 3.2)) # a Matplotlib figure with one chart are
 published_bars = ax.bar(published["x"], published["rp_kwh"], color=published["colour"])
 # Not published yet: the same colour but light (30 %) and hatched, with ≈ on top like in the hour row above
 ax.bar(forecast["x"], forecast["rp_kwh"], color=[to_rgba(c, 0.3) for c in forecast["colour"]],
@@ -188,7 +188,7 @@ st.caption(f"All vans are in the depot from {arrive:02d}:00 to {leave:02d}:00 (f
            f"Price = exchange price (Energy-Charts) + your tariff “{tariff['name']}”: "
            f"{describe_tariff(tariff)}.")
 
-with st.expander("The night as a table"):
+with st.expander("The night as a table"): # an expander with the night as a table and it gives a each column a title and a format 
     st.dataframe(night[["ts", "rp_kwh", "is_forecast", "plugged_in", "charging"]], hide_index=True,
                  column_config={"ts": st.column_config.DatetimeColumn("Hour", format="ddd HH:mm"),
                                 "rp_kwh": st.column_config.NumberColumn("Rp./kWh", format="%.1f"),
