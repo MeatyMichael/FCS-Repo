@@ -7,17 +7,9 @@ first the answer the people and companies look for, then the night hour by hour,
 followed by the next night displayed as a chart.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
-Changed with Claude on 1 Dec 2026: the hours of tonight stand in one row that scrolls sideways on a
-phone, like the hourly row of a weather app (before, a phone showed them one below the other).
-Later on 1 Dec 2026 (with Claude): the answer in the same box as on the other pages (ui_helpers.answer_box),
-and badges at the top right that say how far the real prices reach.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): page header, four key figure cards
-instead of the answer box, and the hour row and the day chart in white cards (design.py).
-Changed with Claude on 2 Dec 2026 (Cosmo's idea: only the coming night matters): instead of choosing Today or
-Tomorrow, one chart of the next night across midnight. Published prices are solid bars, hours the exchange has
-not published yet (ML forecast, ≈) are light and hatched, blue = the hours the plan really charges.
-Changed with Claude on 2 Dec 2026 (Cosmo: every charging bar in our blue tone): the charging hours are blue,
-the published ones with the blue-to-teal gradient of the other charts (grafiken.gradient_bars()).
+The hours of tonight stand in one row that scrolls sideways on a phone, like the hourly row of a weather app.
+The chart of the next night: published prices are solid bars, hours the exchange has not published yet
+(ML forecast, ≈) are light and hatched, and the hours the plan charges are blue (grafiken.gradient_bars()).
 """
 from datetime import datetime, timedelta
 
@@ -87,7 +79,7 @@ for (_, hour), level in zip(tonight.iterrows(), levels):
     column.markdown(f":{level}[**{sign}{hour['rp_kwh']:.0f}**]")
 
 # The next night: from the first van back tonight until the last one leaves tomorrow, e.g. 16:00 to 08:00.
-# Only this night matters for the plan, so there is no choice of Today / Tomorrow (Cosmo, 2 Dec 2026).
+# Only this night matters for the plan, so there is no choice of Today / Tomorrow.
 vans = complete_rows(st.session_state.fleet)
 if vans.empty:
     first_in, last_out = arrive, leave
@@ -150,7 +142,7 @@ show_now = not started.empty and now < night["ts"].iloc[-1] + timedelta(hours=1)
 if show_now:
     ax.axvline(started["x"].iloc[-1] - 0.5 + now.minute / 60, color=grafiken.BLUE, linewidth=1.5)
 
-# Since 2 Dec 2026 (with Claude): the published hours in which the fleet charges get the blue-to-teal gradient of
+# The published hours in which the fleet charges get the blue-to-teal gradient of
 # the other charts (grafiken.gradient_bars()), after all bars are drawn
 grafiken.gradient_bars(ax, [bar for bar, charging in zip(published_bars, published["charging"]) if charging])
 

@@ -194,7 +194,7 @@ def test_winter_plan_charges_more():
     assert winter["plan_kwh"].sum() > normal["plan_kwh"].sum()
 
 
-# --- Shared chargers (added 1 Dec 2026) ---
+# --- Shared chargers ---
 def test_two_vans_take_turns_on_one_charger():
     # Both vans need 11 kWh before hour 3. On their own, both would charge in the cheapest
     # hour (10 Rp.). With one charger, one of them has to take the next cheapest hour (20 Rp.).
@@ -237,7 +237,7 @@ def test_enough_chargers_change_nothing():
     assert [list(r["plan_kwh"]) for r in with_two] == [list(r["plan_kwh"]) for r in alone]
 
 
-# --- No moving of plugs at night (added 1 Dec 2026 with Claude) ---
+# --- No moving of plugs at night ---
 def test_swap_hours_are_working_hours():
     day = datetime(2026, 12, 2, tzinfo=TZ)
     hours = [day + timedelta(hours=h) for h in (3, 7, 8, 16, 17, 23)]
@@ -276,7 +276,7 @@ def test_a_van_keeps_its_charger_all_night():
     assert list(need) == pytest.approx([1, 1, 1, 0.5])
 
 
-# --- The day stop (added 1 Dec 2026 with Claude) ---
+# --- The day stop ---
 def test_day_stop_splits_the_tour():
     # Monday: out 07:00-12:00, back in the depot 12:00-13:00, out again 13:00-18:00.
     # 5 + 5 hours of driving, so each tour gets half of the 70 km (7 kWh each).

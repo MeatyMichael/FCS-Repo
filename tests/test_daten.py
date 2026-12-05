@@ -104,7 +104,7 @@ def test_high_tariff_surcharge():
     assert surcharge[3] == 12 and surcharge[7] == 18 and surcharge[19] == 18 and surcharge[20] == 12
 
 
-# --- The ML forecast in the price list, added on 28 Nov 2026 (third round) ---------------
+# --- The ML forecast in the price list ---------------------------------------------------
 
 def test_ml_forecast_fills_the_hours_after_the_real_prices():
     """Hours with a real price use it; the hours after that use the newest ML forecast."""
@@ -128,7 +128,7 @@ def test_ml_forecast_fills_the_hours_after_the_real_prices():
 
 
 def test_day_stop_is_saved():
-    """The day stop (1 Dec 2026): empty for the sample vans, and it comes back after saving."""
+    """The day stop: empty for the sample vans, and it comes back after saving."""
     from datetime import time
     fleet = daten.get_fleet()
     assert fleet["stop_from"].isna().all() and fleet["stop_until"].isna().all()
@@ -140,7 +140,7 @@ def test_day_stop_is_saved():
 
 
 def test_old_database_gets_the_day_stop_columns():
-    """A database from before 1 Dec 2026 has no day stop columns: daten.py adds them."""
+    """The table vehicles as BuildDB.py makes it has no day stop columns: daten.py adds them."""
     connection = sqlite3.connect(daten.DATABASE)
     daten.BuildDB.create_app_tables(connection)       # the table vehicles as BuildDB.py makes it
     connection.commit()
@@ -150,7 +150,7 @@ def test_old_database_gets_the_day_stop_columns():
 
 
 def test_new_database_starts_without_vans(monkeypatch):
-    """2 Dec 2026 (Cosmo): a new user starts with an empty fleet, the sample comes with a button."""
+    """A new user starts with an empty fleet, the sample comes with a button."""
     monkeypatch.setattr(daten, "START_EMPTY", True)
     assert daten.get_fleet().empty
     daten.load_sample_fleet()                       # the button "Load the sample fleet"
@@ -161,7 +161,7 @@ def test_new_database_starts_without_vans(monkeypatch):
 
 
 def test_own_vans_are_never_emptied(monkeypatch):
-    fleet = daten.get_fleet()                       # a database from before 2 Dec 2026, with the sample
+    fleet = daten.get_fleet()                       # an older database that still has the sample
     fleet.loc[0, "name"] = "Our van"                # somebody changed the fleet
     daten.save_fleet(fleet, daten.get_vehicle_types())
     monkeypatch.setattr(daten, "START_EMPTY", True)

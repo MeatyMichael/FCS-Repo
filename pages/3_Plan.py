@@ -2,21 +2,12 @@
 Page 3 · Plan - when each vehicle charges, from tonight until the prices end (role B, Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
-The page never computes a plan itself: it calls plan_fleet() from ladeplanung.py
-and only shows the results. Since 30 Nov 2026 (added with Claude): the switch "Winter mode", and the plan
-comes from ui_helpers.fleet_plan(), the same plan as on the Tonight and Depot pages.
-Since 1 Dec 2026 (added with Claude): the vehicles share the chargers (ui_helpers.charger_note()),
-and a first sentence says what the page shows. Later on 1 Dec 2026 (changed with Claude): the units of
-the key figures are in their labels, so "CHF 42.48" is no longer cut off, and the button that opens the
-Depot page is called "Start tonight", like on the Tonight page. Later still (with Claude): the answer as one
-sentence in the same box as on the other pages, the two settings in one box under it, and two cards per row.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the settings first in one compact card, four key
-figure cards, the plan night by night, one compact row per vehicle and a calmer hour-by-hour chart. The plan
-and all numbers are computed exactly as before.
-Changed with Claude on 2 Dec 2026: the plan ends where the published and ML forecast prices end
-(ui_helpers.plan_end()), so the note under the vehicles no longer speaks of last week's prices after it.
-Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
-(ui_helpers.ask_for_fleet()).
+The page never computes a plan itself: it shows ui_helpers.fleet_plan() (plan_fleet() from
+ladeplanung.py), the same plan as on the Tonight and Depot pages, with the vehicles sharing the
+chargers (ui_helpers.charger_note()). From top to bottom: the answer in one sentence, the settings
+(winter mode) in one compact card, four key figure cards, the plan night by night, one compact row
+per vehicle and an hour-by-hour chart. The plan ends where the published and ML forecast prices end
+(ui_helpers.plan_end()). Without vehicles the page offers "Load the sample fleet" (ui_helpers.ask_for_fleet()).
 """
 
 from datetime import datetime, time, timedelta
@@ -173,7 +164,7 @@ price_now = get_prices(st.session_state.tariff_id, now, now + timedelta(hours=1)
 
 # --- B. How good the plan is: four key figures ---------------------------------------------------
 # Show answer in a big number
-# (since 1 Dec 2026, with Claude: as four key figure cards, the saving first)
+# (four key figure cards, the saving first)
 saved_total = arrival_total - plan_total
 share = saved_total / arrival_total if arrival_total > 0 and saved_total > 0 else 0
 kwh_total = table["Before it leaves (kWh)"].sum() + table["Later nights (kWh)"].sum()
@@ -203,24 +194,30 @@ def night_of(hour):
     return "Tonight" if day <= start.date() else f"{day:%a} night"
 
 
-nights = pd.DataFrame(load)
-nights["night"] = [night_of(hour) for hour in nights["ts"]]
-nights["chf"] = [kwh * price_of[hour] / 100 for hour, kwh in zip(nights["ts"], nights["kwh"])]
-by_night = nights.groupby("night", sort=False).agg(kwh=("kwh", "sum"), chf=("chf", "sum"),
-                                                   vehicles=("name", "nunique")).reset_index()
-by_night["rp_kwh"] = by_night["chf"] / by_night["kwh"] * 100
+nights = pd.DataFrame(load, columns=["ts", "ts_end", "name", "kwh"])  # columns also when empty
 with card("nights"):
-    st.dataframe(by_night, hide_index=True, width="stretch",
-                 column_config={"night": st.column_config.TextColumn("Night"),
-                                "kwh": st.column_config.ProgressColumn("Energy (kWh)", format="%.0f", min_value=0,
-                                                                       max_value=float(by_night["kwh"].max())),
-                                "chf": st.column_config.NumberColumn("Cost (CHF)", format="%.2f"),
-                                "vehicles": st.column_config.NumberColumn("Vehicles charging", format="%d"),
-                                "rp_kwh": st.column_config.NumberColumn("Average price (Rp./kWh)", format="%.1f")})
+    if nights.empty:   # e.g. every battery already covers the tours until the plan ends
+        st.markdown(f":gray[No vehicle needs to charge before {until}: the batteries already cover every tour "
+                    "in the plan.]")
+    else:
+        nights["night"] = [night_of(hour) for hour in nights["ts"]]
+        nights["chf"] = [kwh * price_of[hour] / 100 for hour, kwh in zip(nights["ts"], nights["kwh"])]
+        by_night = nights.groupby("night", sort=False).agg(kwh=("kwh", "sum"), chf=("chf", "sum"),
+                                                           vehicles=("name", "nunique")).reset_index()
+        by_night["rp_kwh"] = by_night["chf"] / by_night["kwh"] * 100
+        st.dataframe(by_night, hide_index=True, width="stretch",
+                     column_config={"night": st.column_config.TextColumn("Night"),
+                                    "kwh": st.column_config.ProgressColumn("Energy (kWh)", format="%.0f",
+                                                                           min_value=0,
+                                                                           max_value=float(by_night["kwh"].max())),
+                                    "chf": st.column_config.NumberColumn("Cost (CHF)", format="%.2f"),
+                                    "vehicles": st.column_config.NumberColumn("Vehicles charging", format="%d"),
+                                    "rp_kwh": st.column_config.NumberColumn("Average price (Rp./kWh)",
+                                                                            format="%.1f")})
 
 # --- D. Each vehicle, one compact row ---------------------------------------------------------------
 # Displayment of the Fleet
-# (since 1 Dec 2026, with Claude: one row per vehicle, its charging night by night)
+# (one row per vehicle, its charging night by night)
 section("Vehicles", "When each vehicle charges, how full it leaves next, and what the plan saves on it.")
 WIDTHS = [1.4, 2.8, 1.5, 0.9]
 with card("vehicles"):

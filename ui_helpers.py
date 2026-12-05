@@ -5,25 +5,6 @@ This file helps define code used by all pages of the app (mainly for UI (user in
 It continues to be improved and adapted depending on the needs of the team.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
-Added with Claude on 29/30 Nov 2026: fleet_overview, the CSV functions, type_renames, winter_mode_factors,
-fleet_plan, departure_of, night_plans, start_night and download_prices.
-Added with Claude on 1 Dec 2026: charger_note (the plan shares the chargers), and night_plans()
-shares out the minutes of every hour with depot.share_chargers() (vans only change chargers 07:30-17:00).
-Added with Claude on 1 Dec 2026 (later): set_battery() for the battery boxes on the Tonight page, and
-answer_box() and data_badges(), so every page shows its answer and the state of the prices the same way.
-Changed with Claude on 1 Dec 2026 (Cosmo's design brief): answer_box() and card_header() are replaced by the
-page header, key figure cards and cards of design.py; data_badges() stays and uses design.badge().
-Later on 1 Dec 2026 (with Claude): tonight_overview(), the numbers of tonight for the Tonight and the Home page.
-Changed with Claude on 2 Dec 2026 (Cosmo: before 13:00 the badge said "last week's prices" although the ML
-forecast covers the next two days): data_badges() shows the ML forecast and last week's prices separately.
-Changed with Claude on 2 Dec 2026 (Cosmo: the plan should stop where the ML forecast ends, not plan charging with
-last week's prices after it): plan_end() decides how far fleet_plan() looks ahead.
-Added with Claude on 2 Dec 2026 (Cosmo: start with an empty fleet, with a button for the sample): no_fleet_yet(),
-load_sample() and ask_for_fleet(). Later that day (Cosmo): on Home, ask_for_fleet(steps=True) shows three set-up
-steps (company, tariff, vehicles) and ticks off the ones already done.
-Changed with Claude on 2 Dec 2026 (Cosmo's mockup): set_up_steps() as a blue-teal welcome card with one card
-per step.
-Added with Claude on 2 Dec 2026 (review): charging_windows(), the charging hours as time windows.
 """
 
 from datetime import datetime, time, timedelta
@@ -84,7 +65,7 @@ def init_state():
 
 
 def no_fleet_yet():
-    """True while there are no vehicles (since 2 Dec 2026 a new database starts without the sample fleet)."""
+    """True while there are no vehicles (a new database starts without the sample fleet)."""
     return st.session_state.fleet.dropna(subset=["name"]).empty
 
 
@@ -97,7 +78,7 @@ def load_sample():
 
 
 def ask_for_fleet(page, steps=False):
-    """What a page shows while there are no vehicles: add your own or load the sample (2 Dec 2026, Cosmo).
+    """What a page shows while there are no vehicles: add your own or load the sample.
 
     page: a short unique name for the keys, e.g. "home".
     steps: True on Home: the three set-up steps (company, tariff, vehicles) instead of the short version.
@@ -117,7 +98,7 @@ def ask_for_fleet(page, steps=False):
 
 
 def set_up_steps(page):
-    """Home for a new user: three steps to set up VOLT, each with a link or button (2 Dec 2026, Cosmo).
+    """Home for a new user: three steps to set up VOLT, each with a link or button.
 
     A step that is already done gets a green tick. Steps 1 and 2 have example values, so only
     step 3 (the vehicles) is needed before Home shows tonight's plan.
@@ -180,7 +161,7 @@ def winter_mode_factors(start, end):
 def plan_end(start):
     """Where the plan ends: as far as the exchange has published prices or the ML forecast reaches.
 
-    Added with Claude on 2 Dec 2026 (Cosmo): the plan should not charge in hours whose price nobody knows.
+    The plan should not charge in hours whose price nobody knows.
     After about 13:00 the plan reaches the end of day 3 (day 0 = today): real prices for day 0 and day 1,
     the ML forecast for day 2 and day 3. Before 13:00 only day 0 is published and the newest forecast covers
     day 1 and day 2, so the plan ends after day 2. It always covers tonight and tomorrow, even without any
@@ -196,7 +177,7 @@ def plan_end(start):
     return end.tz_convert(TZ).to_pydatetime()
 
 
-# Added on 30 Nov 2026 (created with Claude). All three pages call fleet_plan(),
+# Home, Tonight, Charging plan and Live depot all call fleet_plan(),
 # so they always show the same plan with the same settings.
 def fleet_plan():
     """The charging plan of every vehicle, from tonight until the prices end (plan_end(), at most day 3).
@@ -212,7 +193,7 @@ def fleet_plan():
     if fleet.empty or check_fleet(fleet, types):
         return None
     vehicles = complete_rows(with_types(fleet, types))
-    # The plan: from the first arrival tonight until the published and forecast prices end (2 Dec 2026)
+    # The plan: from the first arrival tonight until the published and forecast prices end
     start = plug_in_tonight(min(vehicles["depot_arrival"]))
     end = plan_end(start)
     # Real prices first, then the ML forecast (daten.py puts them together)
@@ -248,7 +229,7 @@ def charger_note(plan):
 
 
 def clock(hours):
-    """7.5 -> "07:30" (added 1 Dec 2026)."""
+    """7.5 -> "07:30"."""
     return f"{int(hours):02d}:{round(hours % 1 * 60):02d}"
 
 
@@ -266,7 +247,7 @@ def departure_of(result, plan):
 def tonight_overview(plan):
     """Tonight for every vehicle and for the whole fleet, from the plan of fleet_plan().
 
-    Moved here from the Tonight page on 1 Dec 2026 (with Claude), so the Home page shows the same numbers.
+    The Tonight page and the Home page both use it, so they show the same numbers.
     Returns a dictionary: vehicles (one dictionary per vehicle, those that cannot be ready first, then in the
     order they leave), planned, problems, kwh and chf (tonight with the plan), on_arrival (the same kWh when
     every van charges the moment it is plugged in), saved, whole_plan (saved until the end of the plan, as on
@@ -317,7 +298,7 @@ def tonight_overview(plan):
 
 
 def charging_windows(hours):
-    """The hours in which the fleet charges tonight as time windows (2 Dec 2026, review with Claude).
+    """The hours in which the fleet charges tonight as time windows.
 
     E.g. "23:00–00:00 and 03:00–04:00" instead of "23:00 to 04:00", which would sound like 5 hours in a row.
     More than two windows: "in 3 windows between 22:00 and 05:00". hours: sorted, one entry per hour.
@@ -344,7 +325,7 @@ def night_plans(plan):
     # Every hour with at least 0.05 kWh (less is rounding noise from the solver)
     blocks_of = {r["name"]: [(hour, float(kwh)) for hour, kwh in zip(hours, r["plan_kwh"]) if kwh >= 0.05]
                  for r in planned}
-    # Fewer chargers than vehicles (added 1 Dec 2026): the minutes of every hour are shared out,
+    # Fewer chargers than vehicles: the minutes of every hour are shared out,
     # so the Depot page never shows more vehicles charging than there are chargers.
     chargers = st.session_state.chargers
     note = charger_note(plan)                 # "caption": the vehicles share enough chargers
@@ -363,7 +344,7 @@ def night_plans(plan):
     return plans, blocks_of_van_id
 
 
-# --- The state of the prices, the same on every page (added on 1 Dec 2026, created with Claude) ---
+# --- The state of the prices, the same on every page ---
 def data_badges(prices):
     """Small badges for the top right of a page: how far the real prices and the ML forecast reach.
 
@@ -374,8 +355,7 @@ def data_badges(prices):
     badges = [badge(f"Prices known until {published_until() - timedelta(hours=1):%a %H:%M}", "good", "check")]
     if prices["is_forecast"].any():   # the page needs hours the exchange has not published yet
         ml_until = ml_forecast_until()
-        # Before about 13:00 the newest forecast covers tomorrow and the day after, but the plan looks one day
-        # further ahead; that last day uses last week's prices until the next forecast (2 Dec 2026)
+        # A page that looks further ahead than the ML forecast uses last week's prices after it
         if ml_until is not None and ml_until >= published_until():   # the ML forecast covers the next hours
             badges.append(badge(f"ML forecast until {ml_until:%a %H:%M}", "good", "check"))
             if ml_until < prices["ts"].iloc[-1]:                      # the page looks further ahead than that
@@ -387,7 +367,7 @@ def data_badges(prices):
 
 def set_battery(name, percent):
     """How full one van's battery is when it arrives: into the fleet (the plan uses it at once)
-    and into electricity_prices.db (still there next time). For the Tonight page (1 Dec 2026)."""
+    and into electricity_prices.db (still there next time). For the Tonight page."""
     fleet = st.session_state.fleet
     row = fleet.index[fleet["name"] == name][0]   # the row of this van
     fleet.loc[row, "battery_percent"] = float(percent)
@@ -414,8 +394,8 @@ def start_night(plan):
 def download_prices():
     """Build electricity_prices.db with BuildDB.py (a few minutes), for the button in the sidebar.
 
-    Added on 30 Nov 2026 (created with Claude), e.g. for Streamlit Cloud, where the database
-    from GitHub has no prices. Returns None if it worked, otherwise what went wrong.
+    E.g. for Streamlit Cloud, when the database from GitHub has no prices.
+    Returns None if it worked, otherwise what went wrong.
     """
     with st.spinner("Downloading prices and weather since 2024. This takes a few minutes ..."):
         try:
@@ -495,7 +475,7 @@ def depot_window(fleet):
 def complete_rows(fleet):
     """Only the vans where every cell is filled in (new rows often are not yet).
 
-    The day stop may stay empty (most vans have none), so it does not count (1 Dec 2026).
+    The day stop may stay empty (most vans have none), so it does not count.
     """
     columns = [c for c in fleet.columns if c != "vehicle_id" and c not in STOP_COLUMNS]
     return fleet.dropna(subset=columns)
@@ -555,7 +535,7 @@ def next_departure(departure, after):
 def fleet_overview(fleet, types, day, factor=1.0):
     """The fleet as a read-only table for the view "Overview" on the Fleet page.
 
-    One row per complete van (added on 30 Nov 2026, created with Claude). Columns:
+    One row per complete van. Columns:
     Van, Type, Depot (e.g. "18:00 – 07:00"), Battery (%), Range (km the van can still
     drive before it reaches its reserve), Next route (km on `day`) and Week (the km of
     Monday to Sunday as a list, for the small bar chart).
@@ -576,7 +556,7 @@ def fleet_overview(fleet, types, day, factor=1.0):
 
 
 def depot_text(van):
-    """When a van is in the depot, e.g. "18:00 – 07:00", with a day stop "18:00 – 07:00, 12–13" (1 Dec 2026)."""
+    """When a van is in the depot, e.g. "18:00 – 07:00", with a day stop "18:00 – 07:00, 12–13"."""
     text = f"{van['depot_arrival']:%H:%M} – {van['depot_departure']:%H:%M}"
     stop_from, stop_until = van.get("stop_from"), van.get("stop_until")
     if not pd.isna(stop_from) and not pd.isna(stop_until):
@@ -590,12 +570,12 @@ def short_time(t):
 
 
 # --- The fleet as a CSV file (Fleet page: download it, or load vans from Excel) ---
-# Added on 29 Nov 2026 (created with Claude). The columns in the file have the same
+# The columns in the CSV file have the same
 # names as in the table on the Fleet page, so the file is easy to fill in by hand.
 CSV_NAMES = {"name": "Van", "type": "Type", "depot_arrival": "Arrives", "depot_departure": "Leaves",
              "battery_percent": "Charge %", "min_reserve_percent": "Reserve %"}
 CSV_NAMES.update(zip(KM_COLUMNS, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]))
-# The day stop (1 Dec 2026): two more columns at the end. A file without them still loads.
+# The day stop: two more columns at the end. A file without them still loads.
 CSV_OPTIONAL = {"stop_from": "Stop from", "stop_until": "Stop until"}
 TIME_COLUMNS = ["Arrives", "Leaves", "Stop from", "Stop until"]
 

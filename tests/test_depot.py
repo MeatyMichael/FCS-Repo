@@ -74,7 +74,7 @@ def test_no_changes_no_messages():
     assert changes(PLANS, at(1), at(2)) == []
 
 
-# --- events_until() and load_kw(), added on 27 Nov 2026 (second round) --------------
+# --- events_until() and load_kw() --------------------------------------------------
 
 from depot import events_until, load_kw   # noqa: E402  (kept next to their tests)
 
@@ -108,7 +108,7 @@ def test_van_that_waits_for_the_next_night():
     assert events_until(plans, at(1)) == [(NIGHT, "Van 4 charges on a later night, when it is cheaper")]
 
 
-# --- Sessions with a pause, added on 28 Nov 2026 (third round, linear program) -------
+# --- Sessions with a pause (linear program) -------------------------------------------
 
 from depot import make_plan, soc_at   # noqa: E402
 
@@ -143,7 +143,7 @@ def test_pause_and_restart_messages():
                      "Van 1 charges again", "Van 1 is ready (70 %)"]
 
 
-# --- share_chargers: taking turns on too few chargers, added on 1 Dec 2026 with Claude ------
+# --- share_chargers: taking turns on too few chargers -------------------------------------
 
 def test_two_vans_take_turns_on_one_charger():
     """Half an hour each in the same hour: one after the other, never both at once."""

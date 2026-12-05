@@ -2,17 +2,14 @@
 design.py - the VOLT design system: colours, the one block of CSS and the small building blocks
 that every page uses (page header, section header, key figure cards, status badges, cards).
 
-AI notice: Code created with Claude (Anthropic) on 1 Dec 2026, from Cosmo's design brief.
+AI notice: Code created with Claude (Anthropic), from Cosmo's design brief and mockup.
 The theme itself (page colour, text, buttons, font, light and dark mode) is in .streamlit/config.toml.
-This file only adds what a Streamlit theme cannot do: white cards on the light grey page, a narrower
-sidebar and the small headings of the menu. The CSS only uses class names that Streamlit makes from
-our own keys (key="card-..." gives the class "st-key-card-..."), and the test ids of the sidebar and of
-forms, so it does not depend on Streamlit's internal class names.
-Changed with Claude on 2 Dec 2026 (Cosmo's mockup): a dark sidebar with the open page as a blue-teal pill
-(highlight_page()), the gradient card at the top of Home (key "hero", ring()), and an icon on a tinted square
-above every key figure (KPI_ICONS).
-Later on 2 Dec 2026 (Cosmo: make the sidebar stand out): a deep blue gradient with a shadow, light blue
-icons; the set-up steps of Home (.step-mark).
+This file only adds what a Streamlit theme cannot do: white cards on the light grey page, the dark blue
+sidebar with the open page as a blue-teal pill (highlight_page()), the gradient card at the top of Home
+(key "hero", ring()) and an icon on a tinted square above every key figure (KPI_ICONS).
+The CSS only uses class names that Streamlit makes from our own keys (key="card-..." gives the class
+"st-key-card-..."), and the test ids of the sidebar and of forms, so it does not depend on Streamlit's
+internal class names.
 """
 
 import base64
@@ -22,14 +19,9 @@ import re
 import streamlit as st
 
 # The palette (light mode). grafiken.py uses the same colours for the charts.
-NAVY = "#142B3B"    # headings, strong text
 BLUE = "#2878E3"    # actions, selection, "our plan"
-GREEN = "#20A46A"   # saved money, charging in cheap hours, ready
+GREEN = "#20A46A"   # saved money, cheap hours, ready
 AMBER = "#B7791F"   # warnings, forecasts
-RED = "#C2413B"     # real problems only
-SLATE = "#65778A"   # secondary text, idle
-BORDER = "#E5EAF0"
-MUTED = "#EDF2F6"
 
 TEAL = "#1FBFA9"    # the end of the blue-teal gradient (Home card, open page, charging bars)
 GRADIENT = f"linear-gradient(115deg, #1D5FD8 0%, {BLUE} 42%, {TEAL} 100%)"
@@ -37,7 +29,7 @@ GRADIENT = f"linear-gradient(115deg, #1D5FD8 0%, {BLUE} 42%, {TEAL} 100%)"
 # What a colour means. Pages pass the meaning, not the colour.
 TONES = {"good": "green", "info": "blue", "warn": "orange", "bad": "red", "idle": "gray"}
 
-# The icon above a key figure, found by the figure's label (2 Dec 2026): (Material icon name, colour).
+# The icon above a key figure, found by the figure's label: (Material icon name, colour).
 # A label that starts with one of these words gets its icon too, e.g. "Saved until Fri 24:00".
 KPI_ICONS = {
     "Cheapest hour": ("bedtime", "good"), "Saved": ("trending_up", "good"), "Total saved": ("savings", "good"),
@@ -60,7 +52,7 @@ def dark_mode():
 
 
 def dark_mode_switch(paths):
-    """The switch "Dark mode" in the sidebar (1 Dec 2026, Cosmo: light/dark belongs to the settings).
+    """The switch "Dark mode" in the sidebar (light/dark belongs to the settings).
 
     Streamlit has no Python command to change the theme. So the switch does what Streamlit's own menu
     (⋮ > Settings > theme) does: it saves "Light" or "Dark" in this browser (localStorage, under the
@@ -96,7 +88,7 @@ def apply_style():
     [class*="st-key-card"], [data-testid="stForm"] {{ background-color: {card}; }}
     /* A compact sidebar, about 240 px wide */
     section[data-testid="stSidebar"] {{ width: 15rem !important; min-width: 15rem !important; }}
-    /* The sidebar stands out (Cosmo, 2 Dec 2026): a deep blue gradient, a soft shadow to the right,
+    /* The sidebar stands out: a deep blue gradient, a soft shadow to the right,
        light blue icons, and a light background under the link the mouse points at */
     section[data-testid="stSidebar"] {{
         background: linear-gradient(180deg, {side_top} 0%, {side_bottom} 100%) !important;
@@ -104,7 +96,7 @@ def apply_style():
     section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {{
         color: #8DBAF5; }}
     /* The VOLT logo at the top of the sidebar, larger than st.logo's largest size, so that the word VOLT
-       on it can be read (Cosmo's new logo, 2 Dec 2026) */
+       on it can be read */
     [data-testid="stSidebarHeader"] {{ height: auto; padding-top: 1.1rem; padding-bottom: 0.2rem; }}
     img[data-testid="stSidebarLogo"] {{ height: 4.5rem; width: 4.5rem; max-width: none;
         filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)); }}
@@ -131,7 +123,7 @@ def apply_style():
         font-weight: 700; font-size: 1rem; display: flex; align-items: center; justify-content: center; }}
     .step-mark.done {{ background: rgba(32, 164, 106, 0.14); color: {ICON_COLOURS["good"][0]};
         font-family: "Material Symbols Rounded"; font-size: 22px; font-weight: 400; }}
-    /* Home: the gradient card with tonight's answer, white text on blue-teal (2 Dec 2026, Cosmo's mockup) */
+    /* Home: the gradient card with tonight's answer, white text on blue-teal */
     [class*="st-key-hero"] {{ background: {GRADIENT}; border-radius: 20px; padding: 1.6rem 1.9rem;
         box-shadow: 0 14px 34px rgba(40, 120, 227, 0.28); }}
     [class*="st-key-hero"] p, [class*="st-key-hero"] h1, [class*="st-key-hero"] h2,
@@ -166,7 +158,7 @@ def _slug(text):
 
 
 def highlight_page(url_path):
-    """The open page in the menu as a blue-teal pill with white text (2 Dec 2026, Cosmo's mockup).
+    """The open page in the menu as a blue-teal pill with white text.
 
     url_path: the address of the open page (st.navigation's page.url_path, "" for Home). Each link in the
     menu points to the address of its page, so the CSS finds the open one by its address.
@@ -252,7 +244,7 @@ def kpi(label, value, note=None, tone=None, help=None, parent=None):
     """
     with card(f"kpi-{label}", parent, height="stretch"):
         icon = kpi_icon(label)
-        if icon:   # since 2 Dec 2026: an icon on a tinted square above the figure (Cosmo's mockup)
+        if icon:   # an icon on a tinted square above the figure
             name, colour = icon
             text_colour, square = ICON_COLOURS[colour]
             st.html(f'<div class="kpi-icon" style="color:{text_colour};background:{square}">{name}</div>')

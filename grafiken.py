@@ -1,19 +1,12 @@
 """
-grafiken.py - the Altair charts of the Plan, Depot and Forecast pages (role D, Charts).
+grafiken.py - the charts of the app (role D, Charts).
 
 AI notice: Code created with Claude (Anthropic).
 Every function takes DataFrames and returns an Altair chart; the page shows
-it with st.altair_chart(chart). D can improve these functions and keep the names.
-The price chart of the Prices page is in pages/1_Prices.py.
-Added with Claude on 1 Dec 2026: hour_strip(), the small row of hours on each card of the Tonight page.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the colours of the VOLT design system
-(design.py), night_price_chart() and battery_bar() for the Tonight page, a departure mark on the
-timeline, and a calmer hour-by-hour chart (legend under it, clearer price line).
-Added with Claude on 2 Dec 2026 (Cosmo's mockup): vehicle_timeline(), the charging bars of Home.
-Later on 2 Dec 2026 (Cosmo: make all charts more appealing, and every charging bar in our blue tone): charging is
-the blue-to-teal gradient of the design in every chart (charging_fill(), and gradient_bars() for the Matplotlib
-chart of the Prices page), rounded bars, soft
-gradient areas under lines, dashed light help lines and 24-hour times everywhere.
+it with st.altair_chart(chart). The price chart of the Prices page is drawn with Matplotlib
+in pages/1_Prices.py (gradient_bars() below colours its charging bars).
+One colour rule for all charts: charging is the blue-to-teal gradient of the design (charging_fill()),
+green only means money saved or cheap hours. Help lines are light and dashed, times are 24-hour.
 """
 
 import altair as alt
@@ -21,11 +14,11 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
-# The colours of the VOLT design system (design.py and .streamlit/config.toml, since 1 Dec 2026).
+# The colours of the VOLT design system (design.py and .streamlit/config.toml).
 # They are picked so that they can be seen on a light page and on a dark page,
 # because the charts do not know which mode the viewer uses.
 GREEN = "#20A46A"   # saved money, cheap hours
-BLUE = "#2878E3"    # our plan, charging (since 2 Dec 2026), "now", buttons
+BLUE = "#2878E3"    # our plan, charging, "now", buttons
 GREY = "#9AA8B6"    # plugged in, normal hours, forecast
 LINE = "#7D8DA0"    # lines and text in charts: mid slate, readable on light and on dark
 IDLE = "rgba(125, 141, 160, 0.18)"   # a light slate that lets the page shine through
@@ -34,14 +27,14 @@ VAN_COLOURS = [BLUE, "#5B6B7F", "#7DB3F0", "#8B6CC9", "#2A9DA8", "#B0BCC8"]
 
 
 # The charts let the page or the card shine through (the theme would paint them in the page colour)
-TEAL = "#1FBFA9"     # the end of the blue-teal gradient (design.py), since 2 Dec 2026
+TEAL = "#1FBFA9"     # the end of the blue-teal gradient (design.py)
 BACKGROUND = "transparent"
-# Help lines: light and dashed, so the data stands out (since 2 Dec 2026)
+# Help lines: light and dashed, so the data stands out
 GRID_DASH = [2, 3]
 
 
 def charging_fill(upright=False):
-    """The fill of a charging bar: the blue-to-teal gradient of the design (Cosmo, 2 Dec 2026: our blue tone).
+    """The fill of a charging bar: the blue-to-teal gradient of the design.
 
     Left to right for lying bars (timelines); upright=True: blue at the top, teal at the bottom (standing bars).
     """
@@ -135,7 +128,7 @@ def fleet_load_chart(load, prices):
                  alt.Tooltip("rp_kwh:Q", title="Rp./kWh", format=".1f"),
                  alt.Tooltip("price:N", title="Price")],
     )
-    # Since 1 Dec 2026: the legends under the chart, so the bars get the whole width
+    # The legends under the chart, so the bars get the whole width
     return (alt.layer(bars, line).resolve_scale(y="independent").properties(background=BACKGROUND, height=300)
             .configure_legend(orient="bottom", direction="vertical", titleColor=LINE, labelColor=LINE,
                               symbolType="circle"))
@@ -149,7 +142,7 @@ def battery_chart(hours, percent, reserve_percent):
     reserve_percent: the vehicle's reserve; the line must never go below it after a tour
     """
     df = pd.DataFrame({"ts": _local(pd.Series(hours) + pd.Timedelta(hours=1)).values, "percent": percent})
-    # Since 2 Dec 2026: a soft blue area under the line and the reserve with its name
+    # A soft blue area under the line and the reserve with its name
     line = alt.Chart(df).mark_area(color=soft_area("40, 120, 227"), line={"color": BLUE, "strokeWidth": 2.5}).encode(
         x=alt.X("ts:T", title=None, axis=alt.Axis(format="%a %H:%M", grid=False, labelColor=LINE, domain=False,
                                                   ticks=False)),
@@ -168,9 +161,8 @@ def battery_chart(hours, percent, reserve_percent):
 def timeline_chart(plans, now=None, domain=None):
     """One bar per charging session of each van, and a line at `now` (no line if now is None).
 
-    Since 30 Nov 2026: a light grey bar under them shows when each van is plugged in.
-    Since 1 Dec 2026: a small mark when each van leaves, and domain=(first, last) to line it up
-    with night_price_chart() on the Tonight page.
+    A light grey bar under them shows when each van is plugged in, a small mark when it leaves.
+    domain=(first, last) lines it up with night_price_chart() on the Tonight page.
     """
     rows = []
     for p in plans:
@@ -179,7 +171,7 @@ def timeline_chart(plans, now=None, domain=None):
             rows.append({"name": p["name"], "start": begin, "end": finish})
     df = pd.DataFrame(rows)
     df["start"], df["end"] = _local(df["start"]).values, _local(df["end"]).values
-    # Plugged in: from plug_in to departure (plans made before 30 Nov 2026 do not have plug_in)
+    # Plugged in: from plug_in to departure (a plan without plug_in gets no grey bar)
     plugged = pd.DataFrame([{"name": p["name"], "start": p["plug_in"], "end": p["departure"]}
                             for p in plans if "plug_in" in p and "departure" in p])
     times = [df["start"].min(), df["end"].max()] + ([_local([now])[0]] if now is not None else [])
@@ -220,7 +212,7 @@ def timeline_chart(plans, now=None, domain=None):
 
 
 def night_price_chart(prices, charging, domain):
-    """Tonight's price hour by hour, as small bars above the timeline (Tonight page, 1 Dec 2026).
+    """Tonight's price hour by hour, as small bars above the timeline (Tonight page).
 
     prices: columns ts, rp_kwh, is_forecast; charging: the hours in which at least one vehicle charges
     (they are blue-teal, so you see that the plan uses the cheap hours); domain: (first, last) like the timeline.
@@ -239,13 +231,13 @@ def night_price_chart(prices, charging, domain):
         y=alt.Y("rp_kwh:Q", title=None,
                 axis=alt.Axis(minExtent=LABEL_ROOM, maxExtent=LABEL_ROOM, tickCount=3, labelColor=LINE,
                               labelExpr="datum.value + ' Rp.'", domain=False, ticks=False, gridDash=GRID_DASH)),
-        # Hours with forecast prices a little lighter (since 2 Dec 2026)
+        # Hours with forecast prices a little lighter
         opacity=alt.condition(alt.datum.price == "forecast", alt.value(0.6), alt.value(1)),
         tooltip=[alt.Tooltip("ts:T", title="Hour", format="%H:%M"),
                  alt.Tooltip("rp_kwh:Q", title="Rp./kWh", format=".1f"),
                  alt.Tooltip("price:N", title="Price"), alt.Tooltip("use:N", title="Fleet")],
     )
-    # Two layers since 2 Dec 2026: grey bars, and the charging hours with the blue-to-teal gradient
+    # Two layers: grey bars, and the charging hours with the blue-to-teal gradient
     idle = base.transform_filter(alt.datum.use == "no charging").mark_bar(color="rgba(125, 141, 160, 0.32)",
                                                                           cornerRadius=3)
     charge = base.transform_filter(alt.datum.use == "fleet charges").mark_bar(color=charging_fill(upright=True),
@@ -254,12 +246,12 @@ def night_price_chart(prices, charging, domain):
 
 
 def battery_bar(arrives, leaves, needs):
-    """One vehicle's battery as a thin bar (Tonight page, 1 Dec 2026): slate = how full it arrives,
+    """One vehicle's battery as a thin bar (Tonight page): slate = how full it arrives,
     blue-teal = what it charges tonight, a dark mark = what its next tour needs. All in %."""
     parts = pd.DataFrame({"part": ["arrives with", "charges tonight"],
                           "start": [0, min(arrives, leaves)], "end": [arrives, max(arrives, leaves)]})
     scale = alt.Scale(domain=[0, 100])
-    # Since 2 Dec 2026 two layers: slate for the arrival, the blue-to-teal gradient for tonight's charge
+    # Two layers: slate for the arrival, the blue-to-teal gradient for tonight's charge
     base = alt.Chart(parts).encode(x=alt.X("start:Q", scale=scale, axis=None), x2="end:Q",
                                    tooltip=[alt.Tooltip("part:N", title=" "),
                                             alt.Tooltip("end:Q", title="%", format=".0f")])
@@ -275,7 +267,7 @@ def battery_bar(arrives, leaves, needs):
 
 
 def hour_strip(cells):
-    """One vehicle's night as a row of small boxes, one per hour (Tonight page, added 1 Dec 2026 with Claude).
+    """One vehicle's night as a row of small boxes, one per hour (Tonight page).
 
     cells: columns ts (the start of each hour) and state: "on the road", "in the depot" or "charging".
     Blue-teal = charging, grey = in the depot, very light = on the road.
@@ -296,7 +288,7 @@ def hour_strip(cells):
     # rgba = grey that lets the page shine through, so it works on a white and on a black page
     waiting = base.mark_rect(cornerRadius=3, opacity=1).encode(color=alt.Color("state:N", legend=None, scale=alt.Scale(
         domain=states, range=["rgba(125, 141, 160, 0.14)", "rgba(125, 141, 160, 0.4)", BLUE])))
-    # Since 2 Dec 2026 the charging hours on top with the blue-to-teal gradient
+    # The charging hours on top with the blue-to-teal gradient
     charging = base.transform_filter(alt.datum.state == "charging").mark_rect(cornerRadius=3,
                                                                               color=charging_fill(upright=True))
     # Streamlit fits boxes and labels into 66 px: boxes about 18 px
@@ -316,7 +308,7 @@ def forecast_errors(results):
                 axis=alt.Axis(titleColor=LINE, labelColor=LINE, domain=False, ticks=False, gridDash=GRID_DASH)),
         color=alt.Color("horizon:N", title="Forecast for", scale=alt.Scale(range=[BLUE, GREY]),
                         legend=alt.Legend(orient="top", symbolType="circle")),
-        # Since 2 Dec 2026: our model (LightGBM) stands out, the four comparisons are lighter
+        # Our model (LightGBM) stands out, the four comparisons are lighter
         opacity=alt.condition(alt.datum.model == "LightGBM", alt.value(1), alt.value(0.45)),
         tooltip=[alt.Tooltip("model:N", title="Model"), alt.Tooltip("horizon:N", title="Forecast for"),
                  alt.Tooltip("mae:Q", title="MAE (Rp./kWh)", format=".2f")],
@@ -331,7 +323,7 @@ def actual_vs_predicted(test):
     test = test.assign(ts=_local(test["ts"]).values)
     long = test.melt(id_vars="ts", value_vars=["actual", "predicted"],
                      var_name="series", value_name="rp_kwh")
-    # Since 2 Dec 2026: 24-hour times, the forecast dashed with a soft blue area, the axis starts near the prices
+    # 24-hour times, the forecast dashed with a soft blue area, the axis starts near the prices
     x = alt.X("ts:T", title=None, axis=alt.Axis(format="%a %H:%M", tickCount=6, grid=False, labelColor=LINE,
                                                 domain=False, ticks=False))
     y = alt.Y("rp_kwh:Q", title="Rp./kWh", scale=alt.Scale(zero=False, nice=True),
@@ -354,7 +346,7 @@ def actual_vs_predicted(test):
 
 
 def savings_growth(nights):
-    """Savings page (1 Dec 2026): the money saved so far, night by night, as a green area.
+    """Savings page: the money saved so far, night by night, as a green area.
 
     nights: columns night, saved (CHF that night) and saved_so_far (running total).
     Pointing at the chart shows a line and the numbers of the nearest night.
@@ -382,7 +374,7 @@ def savings_growth(nights):
 
 
 def price_heatmap(week, gap_colour, neutral):
-    """Savings page (1 Dec 2026): the average price of each weekday and hour.
+    """Savings page: the average price of each weekday and hour.
 
     week: columns weekday (Mon ...), hour (0-23) and rp_kwh. Green = cheap, neutral = middle,
     muted red = expensive; the middle is the median of the period, so the colours come from the data.
@@ -408,7 +400,7 @@ def price_heatmap(week, gap_colour, neutral):
 
 
 def price_curve(prices, charging, domain, ml_until=None, now=None):
-    """Home page (1 Dec 2026): the price hour by hour as a line, blue-teal where the fleet charges tonight.
+    """Home page: the price hour by hour as a line, blue-teal where the fleet charges tonight.
 
     prices: columns ts, rp_kwh, is_forecast. charging: the hours in which the fleet charges tonight.
     domain: (first, last) of the time axis. ml_until: the last hour of the ML forecast (daten.ml_forecast_until()):
@@ -459,7 +451,7 @@ def price_curve(prices, charging, domain, ml_until=None, now=None):
         layers.append(alt.Chart(hours).mark_rect(color=charging_fill(upright=True), opacity=0.28).encode(
             x=alt.X("start:T", scale=scale_x), x2="end:T",
             tooltip=[alt.Tooltip("start:T", title="The fleet charges", format="%a %H:%M")]))
-    # A soft area under the curve (since 2 Dec 2026), down to a little under the lowest price
+    # A soft area under the curve, down to a little under the lowest price
     bottom = float(np.floor(line_data["rp_kwh"].min())) - 1 if not line_data.empty else 0
     area = alt.Chart(line_data[["ts", "rp_kwh"]]).mark_area(color=soft_area("40, 120, 227"))
     layers.append(area.encode(
@@ -472,7 +464,7 @@ def price_curve(prices, charging, domain, ml_until=None, now=None):
 
 
 def vehicle_timeline(rows, domain):
-    """Home (2 Dec 2026, Cosmo's mockup): one row per vehicle, a light track for the night and a bar
+    """Home: one row per vehicle, a light track for the night and a bar
     for each time it charges (blue to teal, like every charging bar), with its kWh and cost above the right end
     of the track (there it also fits on a phone).
 

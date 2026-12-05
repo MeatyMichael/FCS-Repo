@@ -29,7 +29,7 @@ def test_save_company():
     assert not at.exception, at.exception
     assert any(s.value.startswith("Saved") for s in at.success)
     again = AppTest.from_file(APP, default_timeout=60).run()   # open the app again
-    # since the redesign (1 Dec 2026) the name is the menu link to the Company page
+    # the name is the menu link to the Company page
     assert any(link.label == "Muster Transport AG" for link in again.sidebar.get("page_link"))
 
 
@@ -50,7 +50,7 @@ def test_email_needs_an_at_sign():
     assert not any(s.value.startswith("Saved") for s in at.success)
 
 
-# --- The tariffs, added on 1 Dec 2026 with Claude ------------------------------------------
+# --- The tariffs --------------------------------------------------------------------------
 
 def test_tariffs_can_be_saved():
     """The table of tariffs is on the page, and "Save tariffs" writes it to the database."""

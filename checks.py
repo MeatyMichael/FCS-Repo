@@ -1,8 +1,7 @@
 """
 checks.py - input checks for the fleet table, the vehicle types and the tariffs (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic). check_tariffs() and rule 7 of check_fleet() (day stop)
-added with Claude on 1 Dec 2026.
+AI notice: Code created with Claude (Anthropic).
 Test: `pytest tests/test_checks.py`.
 """
 
@@ -33,8 +32,8 @@ def check_fleet(fleet, types):
                longest km x consumption_kwh_100km / 100
                must not be more than  battery_kwh x (100 - reserve) / 100
            Check rule 6 only if rules 2, 3 and 5 are fine for this van.
-           With a day stop only the longer of the two tours of the day counts (1 Dec 2026).
-        7. The day stop (stop_from, stop_until, added 1 Dec 2026) is optional. If it is
+           With a day stop only the longer of the two tours of the day counts.
+        7. The day stop (stop_from, stop_until) is optional. If it is
            used, both times are filled in, and leaving < stop_from < stop_until < coming back.
         (Empty cells in pandas are NaN or None: use pd.isna(value) to test.)
 
@@ -96,7 +95,7 @@ def check_fleet(fleet, types):
                 errors.append(f"{name}: {longest:.0f} km need {need:.1f} kWh, "
                               f"but only {usable:.1f} kWh are usable")
 
-        # Rule 7 (added 1 Dec 2026 with Claude): the day stop, if there is one
+        # Rule 7: the day stop, if there is one
         stop_from, stop_until = van.get("stop_from"), van.get("stop_until")   # None if the column is missing
         leave, back = van["depot_departure"], van["depot_arrival"]
         if pd.isna(stop_from) != pd.isna(stop_until):
@@ -115,7 +114,7 @@ def _minutes(t):
 
 
 def longest_part(van):
-    """1.0, or with a day stop the share of the day's km on the longer of its two tours (1 Dec 2026).
+    """1.0, or with a day stop the share of the day's km on the longer of its two tours.
 
     The km are split by driving time, as in ladeplanung.vehicle_hours(): out 07:00-12:00 and
     13:00-18:00 = 5 and 5 hours, so the longer tour has 0.5 of the km.

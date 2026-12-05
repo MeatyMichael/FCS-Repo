@@ -1,11 +1,9 @@
 """
-modell.py - how good is the price forecast? The numbers for the Forecast page (task C).
+modell.py - how good is the price forecast? The numbers for the Forecast page.
 
 AI notice: Code created with Claude (Anthropic).
-Changed with Claude on 2 Dec 2026 (Cosmo found "Features missing" on Streamlit Cloud): when ml_model.py stops
-because an input is missing, update_forecast() downloads the market data again before it tries once more.
 
-The forecast itself comes from ml_model.py (role C): every day after about 13:00
+The forecast itself comes from ml_model.py: every day after about 13:00
 it predicts the two days after the last known day and appends them to the table
 predictions. This file does not predict anything itself. It measures how good
 those predictions are, in two ways:
