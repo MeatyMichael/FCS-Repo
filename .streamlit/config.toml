@@ -6,7 +6,7 @@
 # sidebar width, small menu headings) are in design.py.
 # # AI notice: created with Claude (Anthropic). Reviewed and adapted by Cosmo 
 # light and dark mode added by Claude (Anthropic). Reviewed and adapted by Cosmo on 29 Nov 2026.
-# Redesigned with Claude (Anthropic) on 1 Dec 2026: new colours, sizes and corners (Cosmo's design brief).
+# Redesigned with Claude (Anthropic) on 1 Dec 2026: new colours, sizes and corners (Cosmo and Pauline's design brief).
 #
 # Light and dark mode: because both [theme.light] and [theme.dark] exist,
 # the app follows the computer's setting (like macOS and iOS), and the user
