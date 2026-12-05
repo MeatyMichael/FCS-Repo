@@ -83,7 +83,7 @@ def test_all_views_keep_all_columns():
     at = fleet_page()
     view = at.segmented_control[0]
     assert "Overview" in view.value            # Overview first
-    # AppTest shows the options without their icon, the value needs the whole label (fixed 2 Dec 2026)
+    # AppTest shows the options without their icon, the value needs the whole label
     for option in [":material/local_shipping: Vehicles", ":material/route: Weekly routes (km)"]:
         at.segmented_control[0].set_value(option).run()
         assert not at.exception, at.exception
@@ -92,7 +92,7 @@ def test_all_views_keep_all_columns():
 
 
 def test_day_stop_is_in_the_vehicles_view():
-    """Arrival and departure can be changed in one view only: the day stop is part of "Vehicles" (2 Dec 2026)."""
+    """Arrival and departure can be changed in one view only: the day stop is part of "Vehicles"."""
     at = fleet_page()
     view = at.segmented_control[0]
     assert len(view.options) == 3 and "Day stops" not in view.options
@@ -151,7 +151,7 @@ def test_csv_with_day_stop_and_without():
 
 
 def test_delete_a_van():
-    """2 Dec 2026: "Delete a van" (on a Mac the delete key does not delete rows in the table)."""
+    """The button "Delete a van" (on a Mac the delete key does not delete rows in the table)."""
     at = fleet_page()
     at.multiselect(key="vans_to_delete").set_value(["Van 2"]).run()
     [b for b in at.button if b.label == "Delete"][0].click().run()

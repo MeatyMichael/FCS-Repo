@@ -4,17 +4,11 @@ Page 2 · Fleet - the vehicles, editable like a spreadsheet (role B, Cosmo).
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 The vans are read from and saved to the tables vehicles and schedule in
 electricity_prices.db. The input checks are in checks.py.
-Since 29/30 Nov 2026 (added with Claude): a read-only Overview and two views to edit
-(vehicles / weekly routes), sort by clicking a column name, "Add a van" button, and
-download / load the fleet as a CSV file. Since 30 Nov 2026 (added with Claude): the
-vehicle types (battery, consumption, charging power) can be added and changed, and with
-winter mode on, Range and the summary use tomorrow's temperature. Since 1 Dec 2026 (added
-with Claude): a third view to edit the day stop (a van comes back during the day).
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py.
-Changed with Claude on 2 Dec 2026 (Cosmo: arrival and departure could be changed in two views): the view
-"Day stops" is gone; its two columns "Stop from" / "Stop until" (the day stop) are now in the view "Vehicles".
-Later on 2 Dec 2026 (with Claude): a "Delete a van" button (on a Mac the delete key does not delete rows in the
-table), and while there are no vehicles a button "Load the sample fleet" (a new database starts empty).
+A read-only Overview and two views to edit (vehicles with their optional day stop, weekly routes),
+sorting by clicking a column name, buttons to add and delete a van (on a Mac the delete key does not
+delete rows in the table), and download / load the fleet as a CSV file. The vehicle types (battery,
+consumption, charging power) can be added and changed; with winter mode on, Range and the summary use
+tomorrow's temperature. While there are no vehicles, a button loads the sample fleet.
 """
 
 from datetime import datetime, time, timedelta
@@ -54,14 +48,11 @@ OVERVIEW = ":material/dashboard: Overview"
 EDIT_VEHICLES = ":material/local_shipping: Vehicles"
 VIEWS = {
     OVERVIEW: None,
-    # Since 2 Dec 2026 (with Claude): the optional day stop is part of this view, so arrival and departure
-    # can be changed in one place only
+    # The optional day stop is in this view too, so arrival and departure are changed in one place only
     EDIT_VEHICLES: ["name", "type", "depot_arrival", "depot_departure", "stop_from", "stop_until",
                     "battery_percent", "min_reserve_percent"],
     ":material/route: Weekly routes (km)": ["name"] + KM_COLUMNS,
 }
-if st.session_state.get("fleet_view") not in VIEWS:   # e.g. the old view "Day stops" from before 2 Dec 2026
-    st.session_state.pop("fleet_view", None)
 
 
 def start_editor_again():
@@ -107,7 +98,7 @@ columns = {
                                                  help="When the van comes back in the evening."),
     "depot_departure": st.column_config.TimeColumn("Leaves", format="HH:mm", default=time(7, 0), width=85,
                                                    help="When the van leaves in the morning."),
-    # The day stop (1 Dec 2026): empty = the van stays out all day (since 2 Dec 2026 in the view "Vehicles")
+    # The day stop: empty = the van stays out all day
     "stop_from": st.column_config.TimeColumn(
         "Stop from", format="HH:mm", width=105,
         help="Optional day stop: the van comes back to the depot during the day, e.g. for lunch or to restock, "
@@ -146,8 +137,8 @@ if VIEWS[view] is None:
     st.dataframe(
         overview, hide_index=True, width="stretch", row_height=40,
         column_config={
-            # Narrow enough that all 7 columns fit next to the menu (1 Dec 2026, with Claude)
-            # (1 Dec 2026: "In the depot" wider, for a day stop like "18:00 – 07:00, 12–13")
+            # Narrow enough that all 7 columns fit next to the menu;
+            # "In the depot" is wider, for a day stop like "18:00 – 07:00, 12–13"
             "Van": st.column_config.TextColumn("Van", width=95),
             "Type": st.column_config.TextColumn("Type", width=180),
             "Depot": st.column_config.TextColumn("In the depot", width=150,
@@ -191,7 +182,7 @@ with a2.popover("Delete a van", icon=":material/delete:", width="stretch"):
     st.multiselect("Which vehicles?", names, key="vans_to_delete", placeholder="Choose vehicles")
     st.button("Delete", type="primary", on_click=delete_vans, disabled=not st.session_state.get("vans_to_delete"))
 a3.caption(tip)
-if no_fleet_yet():   # a new database starts without vehicles (2 Dec 2026)
+if no_fleet_yet():   # a new database starts without vehicles
     s1, s2 = st.columns([1.2, 3], vertical_alignment="center")
     s1.button("Load the sample fleet", type="primary", icon=":material/science:", on_click=load_sample,
               width="stretch")

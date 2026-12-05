@@ -1,9 +1,8 @@
 """
-ladeplanung.py - the charging plan of every vehicle as a linear program (task A).
+ladeplanung.py - the charging plan of every vehicle as a linear program.
 
 AI notice: Code created with Claude (Anthropic).
-Sources: plan_vehicle() completes the team's skeleton in "Plan bis zur Abgabe"
-(task A); the rules follow ML_CONCEPT.md, step 6.
+plan_vehicle() completes the team's skeleton; the rules follow ML_CONCEPT.md, step 6.
 
 The idea in one sentence: for every hour we decide how many kWh a vehicle
 charges, so that the bill is as small as possible and the battery is always
@@ -18,7 +17,7 @@ The plan runs from tonight until the end of day 3 (day 0 = today). Day 0 and
 day 1 have real exchange prices, day 2 and day 3 the forecast of ml_model.py
 (daten.get_prices() puts them together). Only tonight's part is carried out:
 tomorrow after 13:00 the app plans again with the new prices.
-Since 2 Dec 2026 (with Claude) the plan ends where the prices end (ui_helpers.plan_end()):
+The plan ends where the prices end (ui_helpers.plan_end()):
 before about 13:00 that is the end of day 2, because the newest forecast covers day 1 and day 2.
 
 What the pages use:
@@ -27,7 +26,7 @@ What the pages use:
     charger_use(results)    -> how many chargers the plan uses in every hour
     swap_hours(hours)       -> the hours in which somebody can move a van to another charger
     plan_vehicle(...)       the linear program for one vehicle
-    plan_together(...)      one linear program for vehicles that share the chargers (added 1 Dec 2026)
+    plan_together(...)      one linear program for vehicles that share the chargers
     charge_on_arrival(...)  the comparison: charge from arrival until the next tour fits
 """
 
@@ -41,7 +40,7 @@ from daten import KM_COLUMNS, TZ
 
 ETA = 0.9   # 90 % of the energy from the grid ends up in the battery (charging losses, ML_CONCEPT.md)
 
-# Winter mode (added 30 Nov 2026 with Claude): in the cold a vehicle uses more energy per km,
+# Winter mode: in the cold a vehicle uses more energy per km,
 # for the heating and because a cold battery works less well. Our rule: below 15 °C every
 # degree colder adds 1.5 % (at most 50 %). 15 °C is the same base as the "heating degrees"
 # of the ML model. Source for the size: AAA (2019, newsroom.aaa.com) measured that at -7 °C
@@ -53,7 +52,7 @@ EXTRA_PER_DEGREE = 0.015   # +1.5 % per °C below WARM_FROM
 MAX_EXTRA = 0.5            # never more than +50 %
 DAYTIME = range(7, 19)     # 07:00-18:59: the hours the vehicles are on the road
 
-# Moving a van to another charger (added 1 Dec 2026 with Claude, Cosmo's rule): somebody has to
+# Moving a van to another charger (Cosmo's rule): somebody has to
 # unplug one van and plug in the next, and that only happens during working hours, from 07:30
 # to 17:00. At night a van keeps its charger until it leaves, and a van without a charger waits
 # for the morning. A driver who comes back at night plugs the van in at a free charger.
@@ -125,7 +124,7 @@ def plan_vehicle(prices, available, trips, e_start, e_max, e_reserve, p_max, eta
 
 
 def plan_together(prices, rules, chargers, eta=ETA, swap=None):
-    """One linear program for several vehicles that share `chargers` chargers (added 1 Dec 2026).
+    """One linear program for several vehicles that share `chargers` chargers.
 
     Args:
         prices: price of every hour in Rp./kWh, as for plan_vehicle()
@@ -315,7 +314,7 @@ def vehicle_hours(van, hours, factors=None):
     in the schedule it leaves at depot_departure and comes back at depot_arrival.
     A day with 0 km (e.g. Sunday) it stays in the depot, so it can charge all day.
 
-    Day stop (added 1 Dec 2026 with Claude): if the van has stop_from and stop_until, it
+    Day stop: if the van has stop_from and stop_until, it
     is back in the depot in between and can charge there (only full hours count). The day
     is then two tours, and the day's km are split by driving time: 07:00-12:00 and
     13:00-18:00 = 5 and 5 hours, so each tour gets half of the km.
@@ -382,7 +381,7 @@ def sessions(hours, x, is_forecast):
 
 
 def charger_need(x, available, power, swap):
-    """How much of a charger one vehicle needs in every hour of its plan x (added 1 Dec 2026).
+    """How much of a charger one vehicle needs in every hour of its plan x.
 
     In the swap hours: kWh / power (11 kWh at 11 kW = 1, the whole hour; vans can take turns).
     At night: 1 in every hour of the night if the vehicle charges at all that night,
@@ -414,7 +413,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
     First each vehicle is planned on its own (ML_CONCEPT.md step 6). If the plans then
     need more chargers at the same time than there are (charger_use(): at night a van
     keeps its charger all night), all vehicles are planned again together with
-    plan_together() (since 1 Dec 2026). If even that is not possible, the plans on their
+    plan_together(). If even that is not possible, the plans on their
     own are kept and charger_use() shows that they need more chargers (the pages warn).
 
     Args:

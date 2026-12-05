@@ -1,15 +1,12 @@
 """
-Page 6 · Forecast - how good is our price forecast? (role B shows it, C computes it)
+Page 6 · Forecast - how good is our price forecast? (role B, Cosmo)
 
 AI notice: Code created with Claude (Anthropic).
-The forecast itself comes from ml_model.py (C), which stores it in the table
+The forecast itself comes from ml_model.py, which stores it in the table
 predictions. modell.py measures how good it is: the test from the notebook
 02_ml_model.ipynb, and a live check of the stored forecasts against the real
-prices once the exchange has published them.
-Changed with Claude on 1 Dec 2026: the answer as one sentence in the same box as on the other pages
-(ui_helpers.answer_box), and a badge at the top right that says how far the newest forecast reaches.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): page header, four key figure cards instead of
-the answer box, and the charts in white cards (design.py).
+prices once the exchange has published them. The page shows four key figure cards,
+a badge that says how far the newest forecast reaches, and the charts of grafiken.py.
 """
 
 import pandas as pd

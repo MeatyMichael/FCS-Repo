@@ -5,10 +5,7 @@ This is our answer to the professor's "simulate the connection": no real
 chargers, but a simulated clock and a status per vehicle.
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
-share_chargers(), waits_for_charger() and the argument "sessions" of make_plan() added with Claude
-on 1 Dec 2026 (and the same day: no moving of plugs at night, argument swap_hours).
 Test: `pytest tests/test_depot.py`.
-Bonus (role D, only if time): classes Van and Depot with a tick() method.
 """
 
 import math
@@ -68,7 +65,7 @@ def make_plan(name, blocks, battery_kwh, soc_now,
     }
 
 
-# --- Taking turns on the chargers (added on 1 Dec 2026, created with Claude) --------------
+# --- Taking turns on the chargers ---------------------------------------------------------
 
 def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
     """The charging sessions of every van when they take turns on too few chargers.
@@ -101,7 +98,7 @@ def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
         # The share of this hour each van needs a charger for (11 kWh at 11 kW = 1 = the whole hour)
         share = {name: kwh_of[name][hour] / power_of[name] for name in blocks_of if kwh_of[name].get(hour, 0) > 0}
         if swap_hours is not None and hour not in swap_hours:
-            # Night (added 1 Dec 2026): every van has its own charger and starts at the full hour
+            # Night: every van has its own charger and starts at the full hour
             for name in share:
                 pieces[name].append((hour, hour + min(share[name], 1.0) * one_hour, kwh_of[name][hour]))
             continue
@@ -165,7 +162,7 @@ def _sessions(plan):
 def waits_for_charger(plan, now):
     """True if a van that pauses at `now` waits for a free charger, not for a cheaper hour.
 
-    Added on 1 Dec 2026 (with Claude). The price only changes on the full hour, so a session
+    The price only changes on the full hour, so a session
     that starts in the middle of an hour starts when another van leaves the charger
     (share_chargers()).
     """
@@ -273,7 +270,7 @@ def events_until(plans, now):
             for i, (begin, finish, _) in enumerate(sessions):
                 events.append((begin, f"{plan['name']} " + ("started charging" if i == 0 else "charges again")))
                 if i < len(sessions) - 1:
-                    if waits_for_charger(plan, finish):   # another van uses the charger (1 Dec 2026)
+                    if waits_for_charger(plan, finish):   # another van uses the charger
                         events.append((finish, f"{plan['name']} waits for a free charger"))
                     else:
                         events.append((finish, f"{plan['name']} pauses until the price drops"))

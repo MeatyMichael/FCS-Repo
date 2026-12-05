@@ -1,15 +1,12 @@
 """
-Page 7 · Company - the company's profile and depot (role B, Cosmo).
+Page 7 · Company - the company's profile, depot and electricity tariffs (role B, Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 
 Why there is no login: each company runs its own copy of the app with its
 own electricity_prices.db, so nobody else sees its vans. The profile is
 saved in the table settings (name, value), like the chosen tariff.
-Since 1 Dec 2026 (added with Claude): the table of tariffs can be edited here. Later that day (changed
-with Claude): shorter column names, so the whole table fits without scrolling sideways.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py.
-Later that day (with Claude): the hint about light and dark mode is gone, the sidebar has a switch for it now.
+The table of tariffs can be edited here (short column names, so it fits without scrolling sideways).
 """
 
 import streamlit as st
@@ -70,7 +67,7 @@ if saved:
         st.session_state.company_message = "Saved. The sidebar now shows your company."
         st.rerun()  # draw the page again, so the sidebar shows the new name
 
-# --- Electricity tariffs (added on 1 Dec 2026, created with Claude) ------------------------
+# --- Electricity tariffs ------------------------------------------------------------------
 st.subheader("Electricity tariffs")
 st.markdown("What your utility adds to the exchange price: grid fees, levies and its margin, in Rp./kWh. "
             "You find the numbers on your electricity bill or on the website of ElCom. A peak tariff costs "

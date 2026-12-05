@@ -5,13 +5,9 @@ AI notice: Code created with Claude (Anthropic).
 It replays the last weeks night by night with the real exchange prices from
 electricity_prices.db and the fleet from the Fleet page: once charging the
 moment each van is plugged in, once with the linear program in ladeplanung.py
-(the same as on the Plan page). The charts are built here with Altair.
-Since 30 Nov 2026 (added with Claude): with winter mode on, cold days need more energy
-(measured temperatures from the table weather).
-Changed with Claude on 1 Dec 2026: shorter names for the periods, so they fit in one row on a phone.
-Later on 1 Dec 2026 (with Claude): the answer as one sentence in the same box as on the other pages.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): page header, four key figure cards,
-the running total and the price heatmap in cards (charts in grafiken.py). The replay is unchanged.
+(the same as on the Plan page). With winter mode on, cold days need more energy
+(measured temperatures from the table weather). The page shows four key figure cards,
+the running total and a price heatmap (the charts are in grafiken.py).
 """
 
 from datetime import datetime, time, timedelta

@@ -1,26 +1,23 @@
 """
 daten.py - everything the pages read from or write to electricity_prices.db (role A, Data).
 
-electricity_prices.db is the SQLite database that BuildDB.py (A) builds: real
+electricity_prices.db is the SQLite database that BuildDB.py builds: real
 day-ahead prices for Switzerland and Germany (Energy-Charts API), weather and
 weather forecasts (Open-Meteo API), the ML table and the app tables (tariffs,
 vehicle types, vehicles, km per weekday, settings, predictions, charging plans).
 Run `python BuildDB.py` once (a few minutes) to download the prices.
 Without the prices the app still opens: the tariff tables are then created with
 BuildDB.py's sample data, and the prices are made up (the sidebar says so).
-Since 2 Dec 2026 the fleet starts empty; BuildDB.py's sample fleet comes back with
+A new database starts with an empty fleet; BuildDB.py's sample fleet comes back with
 the button "Load the sample fleet" (load_sample_fleet()).
 
-AI notice: Code created with Claude (Anthropic). The day stop columns and save_battery() added with Claude
-on 1 Dec 2026. get_meter() (simulated meter data) removed with Claude on 2 Dec 2026 (team decision).
-_start_empty() and load_sample_fleet() added with Claude on 2 Dec 2026 (Cosmo: a new user should start with an
-empty fleet, not with the sample as if it were theirs).
+AI notice: Code created with Claude (Anthropic).
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
     get_market_prices(start, end)    -> DataFrame ts, market_rp, is_forecast
     get_tariffs()                    -> DataFrame from the table tariffs
-    save_tariffs(tariffs)            -> writes the edited tariffs back (Company page, 1 Dec 2026)
+    save_tariffs(tariffs)            -> writes the edited tariffs back (Company page)
     get_vehicle_types()              -> DataFrame from the table vehicle_types
     save_vehicle_types(types)        -> writes the edited types back (Fleet page)
     get_fleet() / save_fleet(fleet, types) -> the vans with their km per weekday
@@ -41,11 +38,11 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-import BuildDB  # A's script: table definitions and sample data
+import BuildDB  # the database script: table definitions and sample data
 
 TZ = ZoneInfo("Europe/Zurich")
 
-# A new database starts with an empty fleet (2 Dec 2026, see _start_empty()). The tests set it to False,
+# A new database starts with an empty fleet (see _start_empty()). The tests set it to False,
 # because most of them use BuildDB.py's sample fleet.
 START_EMPTY = True
 
@@ -58,7 +55,7 @@ EUR_CHF = BuildDB.EUR_TO_CHF
 # schedule: weekday 0 = Monday ... 6 = Sunday
 KM_COLUMNS = ["km_mon", "km_tue", "km_wed", "km_thu", "km_fri", "km_sat", "km_sun"]
 
-# The day stop (added 1 Dec 2026 with Claude): a vehicle can come back to the depot during
+# The day stop: a vehicle can come back to the depot during
 # the day and leave again, e.g. 12:00-13:00. Both columns empty = no day stop.
 STOP_COLUMNS = ["stop_from", "stop_until"]
 
@@ -82,7 +79,7 @@ def _connect():
 
 
 def _start_empty(connection):
-    """Take BuildDB.py's sample vans out of a new database, once (added 2 Dec 2026).
+    """Take BuildDB.py's sample vans out of a new database, once.
 
     BuildDB.py fills in its sample fleet the first time. A new user should not see it as if it were
     their own fleet, so the app starts without vans and the pages offer "Load the sample fleet".
@@ -99,7 +96,7 @@ def _start_empty(connection):
 
 
 def _add_stop_columns(connection):
-    """Add the two day stop columns to the table vehicles if they are missing (1 Dec 2026).
+    """Add the two day stop columns to the table vehicles if they are missing.
 
     BuildDB.py creates the table without them, and older databases do not have them
     either. ALTER TABLE adds an empty column; NULL means "no day stop".
@@ -145,7 +142,7 @@ def _same(a, b):
 
 
 def save_tariffs(tariffs):
-    """Write the edited tariffs back into the table tariffs (Company page, added 1 Dec 2026 with Claude).
+    """Write the edited tariffs back into the table tariffs (Company page).
 
     Like save_vehicle_types(): a tariff keeps its number (tariff_id), a new row gets a
     new number, and a tariff that is no longer in the table is deleted. A tariff the
@@ -256,7 +253,7 @@ def save_fleet(fleet, types):
 
 
 def load_sample_fleet():
-    """Replace the fleet with BuildDB.py's 4 sample vehicles (button "Load the sample fleet", 2 Dec 2026).
+    """Replace the fleet with BuildDB.py's 4 sample vehicles (button "Load the sample fleet").
 
     A sample vehicle type that was deleted or renamed in the meantime is added again.
     """
@@ -281,7 +278,7 @@ def load_sample_fleet():
 
 
 def save_battery(vehicle_id, percent):
-    """Save how full one van's battery is when it arrives (the Tonight page, added 1 Dec 2026 with Claude)."""
+    """Save how full one van's battery is when it arrives (the Tonight page)."""
     connection = _connect()
     connection.execute("UPDATE vehicles SET battery_percent = ? WHERE vehicle_id = ?",
                        (float(percent), int(vehicle_id)))
@@ -345,7 +342,7 @@ def _prices_from_database(hours):
     """Exchange price in Rp./kWh for each hour, and whether it is a forecast.
 
     Published hours come from the table prices_ch. For the hours after
-    that, the ML forecast from the table predictions (C) is used. While C's
+    that, the ML forecast from the table predictions is used. While the ML
     model has written nothing yet, the price of the same hour one week
     earlier stands in, as BuildDB.py suggests.
     """
@@ -372,7 +369,7 @@ def _prices_from_database(hours):
         if key in known_price:                   # published by the exchange
             prices.append(known_price[key])
             is_forecast.append(False)
-        elif key in forecast_price:              # C's ML forecast
+        elif key in forecast_price:              # our ML forecast
             prices.append(forecast_price[key])
             is_forecast.append(True)
         else:                                    # placeholder: same hour last week

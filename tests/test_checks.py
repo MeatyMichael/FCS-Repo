@@ -158,7 +158,7 @@ def test_keep_at_least_one_type():
     assert check_vehicle_types(edited, vehicle_types(), []) == ["Keep at least one vehicle type."]
 
 
-# --- check_tariffs (Company page), added on 1 Dec 2026 with Claude ------------------------
+# --- check_tariffs (Company page) ---------------------------------------------------------
 
 def tariffs():
     """The three example tariffs from BuildDB.py."""
@@ -227,7 +227,7 @@ def test_keep_at_least_one_tariff():
     assert check_tariffs(tariffs().iloc[0:0], 2) == ["Keep at least one tariff."]
 
 
-# --- The day stop (rule 7, added 1 Dec 2026 with Claude) ---
+# --- The day stop (rule 7) ---
 def test_day_stop_is_fine():
     fleet = good_fleet()
     fleet["stop_from"] = [time(12, 0), None, None]

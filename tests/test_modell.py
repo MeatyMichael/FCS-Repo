@@ -137,7 +137,7 @@ def test_forecast_history_from_the_database():
     assert actual.index[0] == pd.Timestamp("2026-12-01 11:00", tz=TZ)
 
 
-# --- The app runs ml_model.py by itself (modell.py, section 3), added on 29 Nov 2026 ----------
+# --- The app runs ml_model.py by itself (modell.py, section 3) ------------------------------
 
 class FakeModel:
     """Stands in for ml_model.py: the real one needs LightGBM, weather data and a minute."""
@@ -196,7 +196,7 @@ def test_failed_forecast_waits_30_minutes_and_says_why(prices_until_tomorrow, mo
 
 
 class MissingInputsOnce(FakeModel):
-    """The first run stops because an input is missing (as on Streamlit Cloud on 2 Dec 2026), later runs work."""
+    """The first run stops because an input is missing (as it happened once on Streamlit Cloud), later runs work."""
 
     def forecast(self):
         if self.runs == 0:
@@ -206,7 +206,7 @@ class MissingInputsOnce(FakeModel):
 
 
 def test_missing_inputs_are_downloaded_again(prices_until_tomorrow, monkeypatch):
-    """2 Dec 2026: BuildDB.update_if_needed() only checks the Swiss prices, so the forecast downloads again."""
+    """BuildDB.update_if_needed() only checks the Swiss prices, so the forecast downloads again."""
     fake, downloads = MissingInputsOnce(), []
     monkeypatch.setitem(sys.modules, "ml_model", fake)
     monkeypatch.setattr(modell.BuildDB, "build_database", lambda: downloads.append(1))

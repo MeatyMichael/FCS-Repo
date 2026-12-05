@@ -89,7 +89,7 @@ def test_play_and_pause():
 
 
 def test_plan_page_shows_the_key_figures():
-    """The Plan page starts with four key figure cards (redesign of 1 Dec 2026), then night by night."""
+    """The Plan page starts with four key figure cards, then night by night."""
     at = start_app()
     at.switch_page("pages/3_Plan.py").run()
     assert not at.exception, at.exception
@@ -173,7 +173,7 @@ def test_winter_mode():
 
 
 def test_home_is_the_start_page():
-    """The app opens on Home (1 Dec 2026): one answer, the start button, and the same numbers as the other pages."""
+    """The app opens on Home: one answer, the start button, and the same numbers as the other pages."""
     at = start_app()
     assert not at.exception, at.exception
     assert any(m.value.startswith("Charge ") and "–" in m.value for m in at.markdown)   # the gradient card
@@ -200,7 +200,7 @@ def test_home_shows_where_the_ml_forecast_comes_in():
 
 def test_tonight_page():
     """The Tonight page: what charging tonight costs and saves, one card per vehicle, and the
-    saving of the whole plan, the same as on the Plan page (rebuilt 1 Dec 2026)."""
+    saving of the whole plan, the same as on the Plan page."""
     at = start_app()
     at.switch_page("pages/0_Tonight.py").run()
     assert not at.exception, at.exception
@@ -267,7 +267,7 @@ def test_depot_starts_the_night_itself():
     assert not at.exception, at.exception
     assert at.session_state.plans
     assert any(b.label == "Play the night" for b in at.button)
-    # The night starts when the first van is back: the others are still on the road (1 Dec 2026)
+    # The night starts when the first van is back: the others are still on the road
     assert any("on the road]" in m.value for m in at.markdown)
 
 
@@ -287,7 +287,7 @@ def test_download_prices(monkeypatch):
     assert ui_helpers.download_prices() is None
 
 
-# --- Shared chargers, added on 1 Dec 2026 with Claude --------------------------------------
+# --- Shared chargers -----------------------------------------------------------------------
 
 def test_vans_share_the_chargers():
     """4 sample vans, 3 chargers: the plan says so and never needs more than 3 at once."""
@@ -301,7 +301,7 @@ def test_vans_share_the_chargers():
 
 def test_no_moving_of_plugs_at_night():
     """4 sample vans, 2 chargers: they all need to charge at night, and at night nobody moves
-    the plugs (since 1 Dec 2026), so 2 chargers are not enough and the page says why."""
+    the plugs, so 2 chargers are not enough and the page says why."""
     at = start_app()
     at.session_state.chargers = 2
     at.switch_page("pages/3_Plan.py").run()
@@ -345,7 +345,7 @@ def test_too_few_chargers_warns():
 
 
 def test_menu_keeps_every_page():
-    """The grouped menu of the redesign (1 Dec 2026) still leads to every page, and the tariff is in it."""
+    """The grouped menu leads to every page, and the tariff is in it."""
     at = start_app()
     links = [link.label for link in at.sidebar.get("page_link")]
     assert links == ["Home", "Tonight", "Charging plan", "Live depot", "Fleet", "Prices", "Forecast", "Savings",
@@ -355,7 +355,7 @@ def test_menu_keeps_every_page():
 
 
 def test_home_design_of_the_mockup():
-    """Home of 2 Dec 2026 (Cosmo's mockup): the ring in the gradient card, icons on the key figures and the
+    """Home as in Cosmo's mockup: the ring in the gradient card, icons on the key figures and the
     open page as a pill in the menu."""
     at = start_app()
     assert not at.exception, at.exception
@@ -378,7 +378,7 @@ def test_ring_shows_the_share():
 
 
 def test_new_logo_is_cut_out():
-    """Cosmo's new logo (2 Dec 2026): images/icon.png is a square picture with transparent rounded corners,
+    """Cosmo's logo: images/icon.png is a square picture with transparent rounded corners,
     used for the sidebar, the closed sidebar and the browser tab."""
     from PIL import Image
     picture = Image.open(Path(APP).parent / "images" / "icon.png").convert("RGBA")
@@ -391,7 +391,7 @@ def test_new_logo_is_cut_out():
 
 
 def test_charging_is_blue_in_every_chart():
-    """Cosmo, 2 Dec 2026: every charging bar in our blue tone (the blue-to-teal gradient of the cards)."""
+    """Every charging bar in our blue tone (the blue-to-teal gradient of the cards)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -409,7 +409,7 @@ def test_charging_is_blue_in_every_chart():
 
 
 def test_walkthrough_counts_what_is_done(monkeypatch):
-    """The set-up steps in the new look (2 Dec 2026): a welcome card that counts the steps already done."""
+    """The set-up steps: a welcome card that counts the steps already done."""
     monkeypatch.setattr(daten, "START_EMPTY", True)
     at = start_app()
     html = " ".join(h.proto.body for h in at.get("html"))
@@ -421,7 +421,7 @@ def test_walkthrough_counts_what_is_done(monkeypatch):
 
 
 def test_charging_windows_do_not_join_separate_hours():
-    """Review 2 Dec 2026: 23:00 and 03:00 are two windows, not "23:00 to 04:00"."""
+    """23:00 and 03:00 are two windows, not "23:00 to 04:00"."""
     from datetime import datetime, timedelta
     from ui_helpers import charging_windows
     night = datetime(2026, 12, 2, 23)
@@ -453,7 +453,7 @@ def test_dark_mode_switch():
 @pytest.mark.parametrize("ml_until, expected, not_expected", [
     # After 13:00: the forecast reaches the end of the page
     ("2026-12-05 23:00", ["ML forecast until Sat 23:00"], ["last week's prices"]),
-    # Before 13:00 (Cosmo, 2 Dec 2026): the forecast covers Thu and Fri, only Sat uses last week's prices
+    # Before 13:00: the forecast covers Thu and Fri, only Sat uses last week's prices
     ("2026-12-04 23:00", ["ML forecast until Fri 23:00", "After that: last week's prices"], ["No new ML"]),
     # An old forecast that ends before the first hour the exchange has not published
     ("2026-12-02 23:00", ["No new ML forecast yet: last week's prices"], ["ML forecast until"]),
@@ -478,7 +478,7 @@ def test_data_badges_tell_ml_and_last_week_apart(monkeypatch, ml_until, expected
 @pytest.mark.parametrize("published, ml_until, end", [
     # After 13:00 on Wednesday: real prices until Thursday, ML forecast for Friday and Saturday
     ("2026-12-04 00:00", "2026-12-05 23:00", "2026-12-06 00:00"),
-    # Before 13:00 (Cosmo, 2 Dec 2026): real prices until tonight, ML forecast for Thursday and Friday
+    # Before 13:00: real prices until tonight, ML forecast for Thursday and Friday
     ("2026-12-03 00:00", "2026-12-04 23:00", "2026-12-05 00:00"),
     # No forecast: only tonight and tomorrow
     ("2026-12-03 00:00", None, "2026-12-04 00:00"),
@@ -498,7 +498,7 @@ def test_plan_ends_where_the_prices_end(monkeypatch, published, ml_until, end):
 
 
 def test_prices_page_shows_the_next_night():
-    """2 Dec 2026 (Cosmo): one chart of the coming night across midnight instead of a choice of Today / Tomorrow."""
+    """One chart of the coming night across midnight instead of a choice of Today / Tomorrow."""
     at = start_app()
     at.switch_page("pages/1_Prices.py").run()
     assert not at.exception, at.exception
@@ -514,7 +514,7 @@ def test_prices_page_shows_the_next_night():
 
 @pytest.mark.parametrize("page", PAGES)
 def test_pages_run_without_vans(monkeypatch, page):
-    """2 Dec 2026: a new database starts with an empty fleet; every page must still work."""
+    """A new database starts with an empty fleet; every page must still work."""
     monkeypatch.setattr(daten, "START_EMPTY", True)
     at = start_app()
     at.switch_page(page).run()
@@ -533,9 +533,20 @@ def test_home_offers_the_sample_fleet(monkeypatch):
 
 
 def test_set_up_steps_tick_off_what_is_done(monkeypatch):
-    """2 Dec 2026 (Cosmo): step 1 company, step 2 tariff, step 3 vehicles; a saved company counts as done."""
+    """Step 1 company, step 2 tariff, step 3 vehicles; a saved company counts as done."""
     monkeypatch.setattr(daten, "START_EMPTY", True)
     daten.save_setting("company_name", "Example AG")
     at = start_app()
     words = " ".join(m.value for m in at.markdown)
     assert "Saved: Example AG" in words and words.count("Step ") == 2
+
+
+def test_plan_page_when_nothing_needs_charging():
+    """No tours until the plan ends (like the sample fleet on a Saturday): the Plan page says so and still works."""
+    at = start_app()
+    fleet = at.session_state.fleet.copy()
+    fleet[daten.KM_COLUMNS] = 0
+    at.session_state.fleet = fleet
+    at.switch_page("pages/3_Plan.py").run()
+    assert not at.exception, at.exception
+    assert any("No vehicle needs to charge" in m.value for m in at.markdown)

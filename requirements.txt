@@ -9,3 +9,4 @@ scikit-learn>=1.3 # LightGBM's LGBMRegressor (ml_model.py) does not run without 
 requests
 holidays
 pytest>=8.0
+time-machine>=2.10  # tests only: every test runs at the same date and time (tests/conftest.py)

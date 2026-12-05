@@ -3,17 +3,10 @@ Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
-Since 30 Nov 2026 (added with Claude): without a plan, the page can start tonight's plan itself.
-Since 1 Dec 2026 (added with Claude): the simulated meter data is folded away, so the night comes first.
-Since 1 Dec 2026 (added with Claude): a van that waits for a free charger says so, a van that is not
-back yet says "On the road", and the button on the empty page is called "Start tonight" like everywhere.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): the page header of design.py, called
-"Live depot" like in the menu, with a badge that says the night is simulated.
-Removed with Claude on 2 Dec 2026 (team decision): the folded "Depot consumption, last 30 days" with simulated
-meter data. It was made up, and the plan, the savings and the forecast never used it.
-Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
-(ui_helpers.ask_for_fleet()).
-Changed with Claude on 2 Dec 2026 (Cosmo: every charging bar in our blue tone): the caption of the timeline.
+"Live depot" plays tonight's plan as a simulated night: one tile per van (a van that waits for a free
+charger says so, a van that is not back yet says "On the road"), a timeline of the night and the
+notifications. Without a plan the page can start tonight's plan itself; without vehicles it offers
+"Load the sample fleet" (ui_helpers.ask_for_fleet()).
 """
 
 from datetime import timedelta
@@ -113,7 +106,7 @@ LOOK = {
     "charging": ("Charging", "green"),                       # green like a charging phone
     "paused": ("Waits for a cheaper hour", "violet"),        # between two charging sessions
     "ready": ("Ready", "gray"),
-    "away": ("On the road, back {plug_in:%H:%M}", "orange"),   # not plugged in yet (1 Dec 2026)
+    "away": ("On the road, back {plug_in:%H:%M}", "orange"),   # not plugged in yet
 }
 
 
@@ -139,7 +132,7 @@ def live_depot():
     # e.g. {"Van 1": "charging", "Van 2": "ready"}
     statuses = status_at(plans, clock)
     for plan in plans:   # a van that is not back yet is "away"
-        if "plug_in" in plan and clock < plan["plug_in"]:
+        if clock < plan["plug_in"]:
             statuses[plan["name"]] = "away"
     counts = list(statuses.values())
 
@@ -164,11 +157,10 @@ def live_depot():
             left, right = st.columns([2, 1], vertical_alignment="center")   # 2:1 leaves room for "55 %"
             left.markdown(f"**{plan['name']}**")
             left.badge(text.format(**plan), color=colour)
-            # \u00a0 = a space that never breaks, so "55 %" stays on one line in a narrow tile (1 Dec 2026)
+            # \u00a0 = a space that never breaks, so "55 %" stays on one line in a narrow tile
             right.markdown(f"## {soc:.0f}\u00a0%", text_alignment="right", anchors=False)
             st.progress(min(1.0, soc / 100))
-            if "departure" in plan:   # plans made before this version have no departure
-                st.caption(f"Leaves {plan['departure']:%a %H:%M}")
+            st.caption(f"Leaves {plan['departure']:%a %H:%M}")
 
     # The whole night as a timeline
     st.subheader("Tonight's plan")

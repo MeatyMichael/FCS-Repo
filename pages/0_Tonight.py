@@ -1,22 +1,12 @@
 """
 Page 0 · Tonight - the start page: tonight in the depot at a glance (role B, Cosmo).
 
-AI notice: Code created with Claude (Anthropic) on 30 Nov 2026 (the charger note and the first
-sentence for new visitors on 1 Dec 2026).
-Rebuilt with Claude on 1 Dec 2026 after team feedback (the start page should show the saving at once and
-the status of every vehicle, so nobody has to look for it in the app) and a design proposal from the
-team: what tonight costs and saves at the top, then one card per vehicle with its battery on arrival
-(it can be changed right here), when it charges and how full it leaves. A big fleet gets a list instead.
-It shows the plan of ui_helpers.fleet_plan(), the same plan as on the Plan page.
-Redesigned with Claude on 1 Dec 2026 (Cosmo's design brief): four key figure cards (cost, saving, energy,
-readiness), the charging schedule of the whole fleet with tonight's prices above it, and new vehicle
-cards (battery bar, charging window, kWh and cost, departure). The numbers are computed as before.
-Later on 1 Dec 2026 (with Claude): the numbers come from ui_helpers.tonight_overview(), which the new Home
-page uses too.
-Changed with Claude on 2 Dec 2026 (Cosmo): without vehicles the page offers "Load the sample fleet"
-(ui_helpers.ask_for_fleet()).
-Changed with Claude on 2 Dec 2026 (Cosmo: every charging bar in our blue tone): the texts under the charts
-say blue-teal instead of green (the charts are in grafiken.py).
+AI notice: Code created with Claude (Anthropic), from team feedback and a design proposal from the team.
+What tonight costs and saves at the top (four key figure cards), the charging schedule of the whole fleet
+with tonight's prices above it, then one card per vehicle with its battery on arrival (it can be changed
+right here), when it charges and how full it leaves. A big fleet gets a list instead.
+It shows the plan of ui_helpers.fleet_plan(), the same plan as on the Plan page, and the numbers of
+ui_helpers.tonight_overview(), which the Home page uses too.
 """
 
 from datetime import datetime, timedelta
