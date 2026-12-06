@@ -1,5 +1,5 @@
 """
-Page 4 · Depot - the depot displayed like a smart home app (role B, Cosmo).
+Page 4 · Depot - the depot displayed like a smart home app (Cosmo).
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
@@ -24,30 +24,30 @@ init_state()
 # (or the button below)
 plans = st.session_state.plans
 if not plans:
-    page_header("Live depot", subtitle="A simulated night in your depot, hour by hour.")
+    page_header("Live depot", subtitle="A simulated night in your depot, hour by hour.") # page header 
     if no_fleet_yet():   # no vehicles yet: add your own or load the sample fleet
         ask_for_fleet("depot")
         st.stop()
     plan = fleet_plan()   # the same plan as on the Plan page (None: the fleet table is not complete)
     with card("empty"):
-        if plan is None:
+        if plan is None: # the following lines display what happens if no plan is possible. A hint and a link to the fleet page 
             st.markdown("**No vehicles to plan yet.**")
             st.caption("Add your vans on the Fleet page, then the depot can simulate tonight.")
             st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/local_shipping:")
-        else:
+        else: # otherwise a "Start tonight" button. After it gets clicked, start the night and draw the page again. 
             st.markdown("**No night is running yet.**")
             st.caption("Start tonight's plan and watch each van charge, hour by hour.")
             if st.button("Start tonight", type="primary", icon=":material/play_arrow:"):
                 start_night(plan)
                 st.rerun()
             st.page_link("pages/3_Plan.py", label="Or change the plan first", icon=":material/battery_charging_full:")
-    st.stop()
+    st.stop() # stop here while no night is running 
 
 night_end = max(plan["end"] for plan in plans)   # when the last van is ready
 # How far "Play the night" moves the clock each time: 30 minutes, or 1 hour for a
 # long night (a weekend plan can last until Monday morning)
 long_night = night_end - st.session_state.sim_start > timedelta(hours=18)
-STEP = timedelta(hours=1) if long_night else timedelta(minutes=30)
+STEP = timedelta(hours=1) if long_night else timedelta(minutes=30) # the step of play: 1 hour for a long night otherwise 30 minutes 
 SPEED = 0.8                    # seconds between two steps while it plays
 
 if "playing" not in st.session_state:
@@ -73,7 +73,7 @@ def advance_clock():
     move_clock(timedelta(hours=1))
 
 
-def reset_clock():
+def reset_clock(): # callback of reset 
     """Button callback: back to the moment the first van was plugged in."""
     st.session_state.playing = False
     st.session_state.clock = st.session_state.sim_start
@@ -84,7 +84,7 @@ def toggle_play():
     """Button callback: start or pause the playback. After the end of the night it starts over."""
     if not st.session_state.playing and st.session_state.clock >= night_end:
         reset_clock()
-    st.session_state.playing = not st.session_state.playing
+    st.session_state.playing = not st.session_state.playing # not turns true into false and back 
 
 
 page_header("Live depot", subtitle="A simulated night in your depot. Press “Play the night” and watch the vans "
@@ -92,7 +92,7 @@ page_header("Live depot", subtitle="A simulated night in your depot. Press “Pl
             status=badge("Simulated night", "info", "science"))
 # Buttons on the left: pop-ups appear on the right and would cover them there.
 b1, b2, b3, _ = st.columns([1.4, 1, 1, 2.6])
-if st.session_state.playing:
+if st.session_state.playing: # first button says pause while playing otherwise play the night 
     b1.button("Pause", on_click=toggle_play, icon=":material/pause:", type="primary", width="stretch")
 else:
     b1.button("Play the night", on_click=toggle_play, icon=":material/play_arrow:", type="primary",
@@ -178,4 +178,4 @@ def live_depot():
             st.markdown(f":material/ev_station: **{time:%H:%M}**  {text}")
 
 
-live_depot()
+live_depot() # calls the fragment which calls the deopot part (and redraws itself while playing)
