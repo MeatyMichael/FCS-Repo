@@ -1,7 +1,7 @@
 """
-grafiken.py - the charts of the app (role D, Charts).
+grafiken.py - the charts of the app (Charts).
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 Every function takes DataFrames and returns an Altair chart; the page shows
 it with st.altair_chart(chart). The price chart of the Prices page is drawn with Matplotlib
 in pages/1_Prices.py (gradient_bars() below colours its charging bars).
