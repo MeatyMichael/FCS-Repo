@@ -1,7 +1,7 @@
 """
 Tests for the database functions in daten.py (fleet, tariffs and prices).
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
 Run them with:  pytest tests/test_daten.py
 """
 
