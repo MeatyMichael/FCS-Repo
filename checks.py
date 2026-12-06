@@ -1,7 +1,7 @@
 """
-checks.py - input checks for the fleet table, the vehicle types and the tariffs (role B, Cosmo).
+checks.py - input checks for the fleet table, the vehicle types and the tariffs.
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 Test: `pytest tests/test_checks.py`.
 """
 
@@ -10,7 +10,7 @@ import pandas as pd  # pd.isna(value) is True for an empty cell
 from daten import KM_COLUMNS  # ["km_mon", "km_tue", ..., "km_sun"]
 
 
-def check_fleet(fleet, types):
+def check_fleet(fleet, types): # the check of the fleet table. It needs the fleet and vehicle types 
     """Check the fleet table and return one error message per problem.
 
     An empty list means everything is fine. The page shows each message with
@@ -51,7 +51,7 @@ def check_fleet(fleet, types):
     #   type_of.loc["Electric tricycle", "battery_kwh"] is 7.0
     all_names = list(fleet["name"])      # to find names that appear twice
 
-    row = 0
+    row = 0 # a row counter for vans without a name 
     for _, van in fleet.iterrows():      # one van (one row of the table) at a time
         row = row + 1                    # 1, 2, 3 ... for vans without a name
         ok = True                        # False if rule 2, 3 or 5 breaks (rule 6 needs them)
@@ -70,9 +70,9 @@ def check_fleet(fleet, types):
             ok = False
 
         # Rule 3: charge and reserve between 0 and 100 %
-        charge = van["battery_percent"]
+        charge = van["battery_percent"] # battery level 
         reserve = van["min_reserve_percent"]
-        if pd.isna(charge) or pd.isna(reserve) or not (0 <= charge <= 100 and 0 <= reserve <= 100):
+        if pd.isna(charge) or pd.isna(reserve) or not (0 <= charge <= 100 and 0 <= reserve <= 100): # empty or not (a number betwenn 0 and 100) 
             errors.append(f"{name}: charge and reserve must be between 0 and 100 %")
             ok = False
 
@@ -97,7 +97,7 @@ def check_fleet(fleet, types):
 
         # Rule 7: the day stop, if there is one
         stop_from, stop_until = van.get("stop_from"), van.get("stop_until")   # None if the column is missing
-        leave, back = van["depot_departure"], van["depot_arrival"]
+        leave, back = van["depot_departure"], van["depot_arrival"] # departure in the morning and arrival in the evening 
         if pd.isna(stop_from) != pd.isna(stop_until):
             errors.append(f"{name}: the day stop needs both times, or none")
         elif not pd.isna(stop_from) and not pd.isna(leave) and not pd.isna(back):
@@ -148,7 +148,7 @@ def check_vehicle_types(edited, stored, fleets):
     if len(edited) == 0:
         return ["Keep at least one vehicle type."]                 # rule 4
 
-    errors = []
+    errors = [] # list of messages 
     names = [str(name).strip() for name in edited["name"] if not pd.isna(name)]
     numbers = {"battery_kwh": "battery", "consumption_kwh_100km": "consumption",
                "charging_power_kw": "charging power"}
@@ -239,4 +239,4 @@ def check_tariffs(edited, chosen_id):
     kept = [int(i) for i in edited["tariff_id"].dropna()]
     if chosen_id not in kept:
         errors.append("The tariff chosen in the sidebar cannot be deleted. Choose another one there first.")
-    return errors
+    return errors # returns the list 
