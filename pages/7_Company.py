@@ -69,7 +69,8 @@ if saved:
 
 # --- Electricity tariffs ------------------------------------------------------------------
 st.subheader("Electricity tariffs")
-st.markdown("What your utility adds to the exchange price: grid fees, levies and its margin, in Rp./kWh. " # an explanation on what a tariff is 
+# an explanation on what a tariff is
+st.markdown("What your utility adds to the exchange price: grid fees, levies and its margin, in Rp./kWh. "
             "You find the numbers on your electricity bill or on the website of ElCom. A peak tariff costs "
             "more during the day, e.g. from 7:00 until 20:00. Change the examples or add your own tariff in "
             "the empty last row. The tariff box in the sidebar chooses which tariff the app uses.")
@@ -85,7 +86,7 @@ def undo_tariffs():
     st.session_state.tariffs_version += 1
 
 
-stored = get_tariffs() # the tariff as stored in the database 
+stored = get_tariffs()  # the tariff as stored in the database
 # num_rows="dynamic": an empty row at the end adds a tariff, the checkbox in front of a row deletes it
 edited = st.data_editor(
     stored, key=f"tariffs_editor_{st.session_state.tariffs_version}", num_rows="dynamic",

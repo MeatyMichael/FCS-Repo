@@ -8,7 +8,7 @@ be shown in the app and in the video (grading criteria 1, 2 and 5).
 
 import streamlit as st
 
-st.title("About VOLT") # a big title of the page 
+st.title("About VOLT")  # a big title of the page
 st.markdown("### Charge your electric vans when power is cheap.")
 # The problem and the solution in a few sentences (grading criterion 1)
 st.markdown("Delivery companies plug in their electric vans when they come back in the evening. "
@@ -35,7 +35,7 @@ for column, (title, text) in zip(st.columns(4), STEPS):
         st.caption(text)
 
 st.subheader("Where the data comes from")
-st.markdown( # markdown table 
+st.markdown(  # markdown table
     """
 | Data | Source |
 |---|---|
@@ -48,7 +48,7 @@ st.markdown( # markdown table
 )
 
 st.subheader("What we simplify")
-st.markdown( # the simplficiation as a bullet list 
+st.markdown(  # the simplification as a bullet list
     """
 - Chargers: the plan never needs more chargers at once than the depot has. Vans only change chargers during working hours (07:30–17:00), when two vans may also take turns on one charger within an hour; at night every van keeps its charger until it leaves. The comparison “charging on arrival” and the Savings page still give every van its own charger.
 - Day stop (optional, Fleet page): a vehicle can come back during the day and leave again. The day's km are split by driving time before and after the stop, and it can charge in the full hours in between. “Vans leave with” counts for that departure too. The Savings page only replays the nights.

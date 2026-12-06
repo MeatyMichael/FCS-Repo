@@ -29,7 +29,7 @@ def make_plan(name, blocks, battery_kwh, soc_now,
                   "soc_start": 25, "soc_end": 77,
                   "departure": 07:00, "power_kw": 11, "kwh_later": 0}
     """
-    tonight = [(ts, kwh) for ts, kwh in blocks if ts < departure and kwh > 0] # the charging hours before the departure 
+    tonight = [(ts, kwh) for ts, kwh in blocks if ts < departure and kwh > 0]  # the charging hours before the departure
     kwh_tonight = sum(kwh for _, kwh in tonight)
     kwh_later = sum(kwh for ts, kwh in blocks if ts >= departure)   # planned for a later night
 
@@ -146,12 +146,12 @@ def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
     for name, parts in pieces.items():
         sessions[name] = []
         for begin, end, kwh in sorted(parts):
-            if sessions[name] and begin - sessions[name][-1][1] <= timedelta(seconds=1): # unpacks last session 
+            if sessions[name] and begin - sessions[name][-1][1] <= timedelta(seconds=1):  # unpacks last session
                 old_begin, _, old_kwh = sessions[name][-1]
                 sessions[name][-1] = (old_begin, end, old_kwh + kwh)
             else:
                 sessions[name].append((begin, end, kwh))
-    return sessions # returns van names
+    return sessions  # returns van names
 
 
 def _sessions(plan):

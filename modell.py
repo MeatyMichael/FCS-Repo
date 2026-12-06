@@ -1,7 +1,7 @@
 """
 modell.py - how good is the price forecast? The numbers for the Forecast page.
 
-AI notice: Code created with Claude (Anthropic), Reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), Reviewed and adapted by Cosmo
 
 The forecast itself comes from ml_model.py: every day after about 13:00
 it predicts the two days after the last known day and appends them to the table

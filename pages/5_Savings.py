@@ -24,24 +24,26 @@ from ui_helpers import complete_rows, init_state, next_departure, route_kwh, wit
 init_state()
 
 # Before `python BuildDB.py` has run, daten.py makes the prices up: say so, like the sidebar
-real_prices = database_ready() # true once BuildDB.py has filled the database 
+real_prices = database_ready()  # true once BuildDB.py has filled the database
 # The business case first (grading criterion 1)
-page_header("Savings", # the page header, the badge says wether the prices are real or made up 
+page_header("Savings",  # the page header, the badge says whether the prices are real or made up
             subtitle="What would smart charging have saved? The app replays past nights with the exchange "
                      "prices and your fleet: once charging the moment each van is plugged in, once with our plan.",
             status=badge("Real exchange prices", "good", "check") if real_prices else
             badge("Made-up prices: no database yet", "warn", "schedule"))
-if not real_prices: # made up prices give a yellow warning 
+if not real_prices:  # made up prices give a yellow warning
     st.warning("No real prices in electricity_prices.db yet, so these numbers use made-up prices. "
                "Run `python BuildDB.py` once to see the real saving.", icon=":material/warning:")
 
-vans = complete_rows(with_types(st.session_state.fleet.dropna(subset=["name"]), get_vehicle_types())) # the complete vans with their type data 
+# the complete vans with their type data
+vans = complete_rows(with_types(st.session_state.fleet.dropna(subset=["name"]), get_vehicle_types()))
 if vans.empty:
     st.info("No vehicles yet. Add them on the Fleet page.")
     st.page_link("pages/2_Fleet.py", label="Go to Fleet", icon=":material/local_shipping:")
     st.stop()
 
-PERIODS = {"4 weeks": 28, "3 months": 91, "12 months": 364}   # short names: one row on a phone too: The choices of periods and their number of days 
+# short names: one row on a phone too: The choices of periods and their number of days
+PERIODS = {"4 weeks": 28, "3 months": 91, "12 months": 364}
 period = st.segmented_control("Period", list(PERIODS), default="12 months", required=True,
                               label_visibility="collapsed", help="How many past nights the app replays.")
 days = PERIODS[period]
@@ -59,8 +61,8 @@ def replay(vans, tariff_id, days, last_night, winter):
     days the route needs more (winter mode, with the measured temperatures).
     Returns one row per night with the columns night, on_arrival, plan (CHF) and kwh.
     """
-    first_night = last_night - timedelta(days=days - 1) # the first night of the period 
-    start = datetime.combine(first_night, time(0, 0), tzinfo=TZ) # midgnight in swiss time 
+    first_night = last_night - timedelta(days=days - 1)  # the first night of the period
+    start = datetime.combine(first_night, time(0, 0), tzinfo=TZ)  # midnight in Swiss time
     prices = get_prices(tariff_id, start, start + timedelta(days=days + 1))
     # Winter mode: {date: (temperature, factor)}, empty without weather data
     factors = winter_factors(get_temperatures(start, start + timedelta(days=days + 1))) if winter else {}
@@ -72,8 +74,9 @@ def replay(vans, tariff_id, days, last_night, winter):
         night_prices = prices[(prices["ts"] >= noon) & (prices["ts"] < noon + timedelta(days=1))]
         on_arrival = plan = kwh = 0.0
         for _, van in vans.iterrows():
-            plug_in = datetime.combine(night, van["depot_arrival"], tzinfo=TZ) # when a vehicle is plugged in that evening 
-            departure = next_departure(van["depot_departure"], plug_in) # when it leaves the next day
+            # when a vehicle is plugged in that evening
+            plug_in = datetime.combine(night, van["depot_arrival"], tzinfo=TZ)
+            departure = next_departure(van["depot_departure"], plug_in)  # when it leaves the next day
             factor = factors[departure.date()][1] if departure.date() in factors else 1.0
             energy = min(route_kwh(van, departure) * factor, van["battery_kwh"])   # the next day's route
             if energy <= 0:
@@ -100,11 +103,11 @@ def replay(vans, tariff_id, days, last_night, winter):
 
 
 @st.cache_data(show_spinner=False)
-def average_week(tariff_id, days, last_night): 
+def average_week(tariff_id, days, last_night):
     """Average price for each weekday and hour of the period (for the heatmap)."""
     start = datetime.combine(last_night - timedelta(days=days - 1), time(0, 0), tzinfo=TZ)
     prices = get_prices(tariff_id, start, start + timedelta(days=days))
-    prices["weekday"] = prices["ts"].dt.strftime("%a")   # Mon, Tue, ... A new column with the weekday name 
+    prices["weekday"] = prices["ts"].dt.strftime("%a")   # Mon, Tue, ... A new column with the weekday name
     prices["hour"] = prices["ts"].dt.hour
     return prices.groupby(["weekday", "hour"], as_index=False)["rp_kwh"].mean()
 
@@ -121,7 +124,7 @@ whole_year = days >= 364
 prices_text = "real exchange prices" if real_prices else "made-up prices"
 winter_text = ", winter mode on (Plan page)" if st.session_state.winter_mode else ""
 nights_charged = int((nights["kwh"] > 0).sum())   # nights with a route the next day
-if bill > 0: # shows the four key figure cards, only if something was charged 
+if bill > 0:  # shows the four key figure cards, only if something was charged
     kpi_row([
         dict(label="Total saved", value=f"CHF {saved:,.0f}", tone="good" if saved > 0 else None,
              note=f"{saved / bill:.0%} less than on arrival",

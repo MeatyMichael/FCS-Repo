@@ -1,7 +1,7 @@
 """
 Page 6 · Forecast - how good is our price forecast? (Cosmo)
 
-AI notice: Code created with Claude (Anthropic). Reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic). Reviewed and adapted by Cosmo
 The forecast itself comes from ml_model.py, which stores it in the table
 predictions. modell.py measures how good it is: the test from the notebook
 02_ml_model.ipynb, and a live check of the stored forecasts against the real
@@ -24,7 +24,7 @@ HORIZON_NAMES = {"D+2": "The day after tomorrow", "D+3": "The day after that"}
 
 until = ml_forecast_until()   # the end of the newest stored forecast, None if there is none
 # The question of this page in one sentence
-page_header("Forecast", # the page header, the badge says how far the newest forecast goes or that there is none 
+page_header("Forecast",  # the page header, the badge says how far the newest forecast goes or that there is none
             subtitle="The exchange publishes prices only until tomorrow night. For the two days after that, "
                      "the Plan page uses our own forecast (a LightGBM model, `ml_model.py`). "
                      "How close does it get to the real price?",
@@ -32,49 +32,57 @@ page_header("Forecast", # the page header, the badge says how far the newest for
             else badge("No forecast stored yet", "warn", "schedule"))
 
 # --- 1. The answer first: the test on days the model had never seen ------------------
-holdout = modell.notebook_results("Hold-out") # test result of the hold-out model (days the model never saw while it was built)
+# test result of the hold-out model (days the model never saw while it was built)
+holdout = modell.notebook_results("Hold-out")
 ours = holdout[holdout["model"] == "LightGBM"].set_index("horizon")
-d2, d3 = ours.loc["D+2"], ours.loc["D+3"] # the two rows of our LightGBM model, each a Series with mae (mean absolute error) 
+# the two rows of our LightGBM model, each a Series with mae (mean absolute error)
+d2, d3 = ours.loc["D+2"], ours.loc["D+3"]
 kpi_row([
     # Plain grey notes (no coloured pill): these sentences are too long for a pill
     dict(label="Error, day after tomorrow", value=f"{d2['mae']:.1f} Rp.",
-         note=f"per kWh, {d2['improvement']:.0%} closer than copying tomorrow's prices", # improvement as % so how much smaller the error is than that of the simple rule 
+         # improvement as % so how much smaller the error is than that of the simple rule
+         note=f"per kWh, {d2['improvement']:.0%} closer than copying tomorrow's prices",
          help="Average difference between our forecast and the real price, per kWh, in the hours the vans charge."),
     dict(label="Error, the day after", value=f"{d3['mae']:.1f} Rp.",
          note=f"per kWh, {d3['improvement']:.0%} closer than last week's prices"),
-    dict(label="Days it wins", value=f"{d2['days_better']:.0%}", note="of the test days (day after tomorrow)", # on how many test days our model was better than the simple rules 
+    # on how many test days our model was better than the simple rules
+    dict(label="Days it wins", value=f"{d2['days_better']:.0%}", note="of the test days (day after tomorrow)",
          help="Share of the test days on which the forecast for the day after tomorrow was closer than the "
               "better of the two simple rules."),
-    dict(label="Newest forecast", value=f"{until:%a %H:%M}" if until is not None else "None yet", # when the newest forecast ends
+    # when the newest forecast ends
+    dict(label="Newest forecast", value=f"{until:%a %H:%M}" if until is not None else "None yet",
          note="Used by the Plan page (≈)" if until is not None else "Made every day after 13:00"),
 ])
-st.caption(f"Test on days the model had never seen ({modell.PERIODS['Hold-out']}), in the hours the vans charge.")  # a caption with the test period 
+# a caption with the test period
+st.caption(f"Test on days the model had never seen ({modell.PERIODS['Hold-out']}), in the hours the vans charge.")
 
 # --- 2. The notebook test: all five models side by side ----------------------------
-section("Tested on 1½ years of past days") # section title 
-period = st.segmented_control("Period", list(modell.PERIODS), default="Hold-out", required=True, # buttons to choose the period 
+section("Tested on 1½ years of past days")  # section title
+# buttons to choose the period
+period = st.segmented_control("Period", list(modell.PERIODS), default="Hold-out", required=True,
                               label_visibility="collapsed")
-results = modell.notebook_results(period) # the result of all five models in that period 
+results = modell.notebook_results(period)  # the result of all five models in that period
 lightgbm = results[results["model"] == "LightGBM"].set_index("horizon")
 
 test_card = card("notebook-test")
 c1, c2, c3 = test_card.columns(3)
-for column, horizon in [(c1, "D+2"), (c2, "D+3")]: # a loop over two pairs (column and horizon) 
+for column, horizon in [(c1, "D+2"), (c2, "D+3")]:  # a loop over two pairs (column and horizon)
     row = lightgbm.loc[horizon]
     column.metric(f"{HORIZON_NAMES[horizon]} ({horizon})", f"{row['mae']:.2f} Rp./kWh",
                   delta=f"{row['improvement']:+.0%} vs the better rule", delta_color="normal",
                   help="Average error of LightGBM in the charging hours. The percentage says how much "
                        "smaller it is than the error of the better of the two simple rules.")
-c3.metric("Days on which LightGBM wins", # the share on which LightGBM wins, for both horizon 
+c3.metric("Days on which LightGBM wins",  # the share on which LightGBM wins, for both horizons
           f"{lightgbm.loc['D+2', 'days_better']:.0%} / {lightgbm.loc['D+3', 'days_better']:.0%}",
           help="Share of the days on which LightGBM was closer than the better simple rule "
                "(day after tomorrow / the day after that). Above 50 % means it wins on most days, "
                "not only thanks to a few lucky ones.")
-test_card.altair_chart(grafiken.forecast_errors(results), width="stretch") # a bar chart of the errors of all five models 
+# a bar chart of the errors of all five models
+test_card.altair_chart(grafiken.forecast_errors(results), width="stretch")
 test_card.caption(f"{period}: {modell.PERIODS[period]}. Charging hours = from the earliest arrival to the latest "
                   "departure of the sample fleet, plus days on which a van does not drive. "
                   "Source: 02_ml_model.ipynb, cell “Development vs. hold-out”.")
-with st.expander("What the five models are"): # an expander that explains what all five models are and what they do 
+with st.expander("What the five models are"):  # an expander that explains what all five models are and what they do
     st.table({"Model": list(modell.MODEL_TEXT), "What it does": list(modell.MODEL_TEXT.values())})
 
 
@@ -88,8 +96,8 @@ def load_history():
 
 section("Live check", "Every day, the app runs `ml_model.py` and stores a new forecast. Once the exchange has "
                       "published the real prices of those days, the app compares the two.")
-forecasts, actual = load_history() # two tables: the forecast and the real price 
-checked = modell.check_forecasts(forecasts, actual) # puts them side by side 
+forecasts, actual = load_history()  # two tables: the forecast and the real price
+checked = modell.check_forecasts(forecasts, actual)  # puts them side by side
 
 if not database_ready():
     st.info("No real prices in electricity_prices.db yet. Run `python BuildDB.py` once. "
@@ -99,12 +107,12 @@ elif forecasts.empty:
             "(this needs the packages in requirements.txt: `pip install -r requirements.txt`). Two days later "
             "the first forecast can be "
             "checked here.", icon=":material/info:")
-elif checked.empty: # forecast exist, but none can be checked yet 
+elif checked.empty:  # forecasts exist, but none can be checked yet
     first = forecasts["ts"].min()
     st.info(f"{forecasts['created_at'].nunique()} forecast(s) stored. The first one is for "
             f"{first:%A %d %B}; its real prices are published the day before at about 13:00.",
-            icon=":material/info:") 
-else: # there is something to compare 
+            icon=":material/info:")
+else:  # there is something to compare
     hours_choice = st.segmented_control("Hours", ["Charging hours", "All hours"], default="Charging hours",
                                         required=True, label_visibility="collapsed")
     fleet = complete_rows(st.session_state.fleet.dropna(subset=["name"]))

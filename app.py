@@ -6,9 +6,10 @@ Start the app with:  python -m streamlit run app.py
 
 AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 """
-import threading # threading lets python run a second task at the same time as the page. In this case the price download below.
-from datetime import datetime, timedelta # datetime shows a moment (date and time) while timedelta gives us a duration
-from pathlib import Path # builds file paths that work on mac and windows. 
+# threading lets python run a second task at the same time as the page. In this case the price download below.
+import threading
+from datetime import datetime, timedelta  # datetime shows a moment (date and time) while timedelta gives us a duration
+from pathlib import Path  # builds file paths that work on Mac and Windows.
 
 import streamlit as st
 
@@ -41,18 +42,18 @@ pages = {
     "": [
         st.Page("pages/00_Home.py", title="Home", icon=":material/home:", default=True),
     ],
-    "Operations": [ # groups the pages for the daily work 
+    "Operations": [  # groups the pages for the daily work
         st.Page("pages/0_Tonight.py", title="Tonight", icon=":material/bedtime:"),
         st.Page("pages/3_Plan.py", title="Charging plan", icon=":material/battery_charging_full:"),
         st.Page("pages/4_Depot.py", title="Live depot", icon=":material/ev_station:"),
         st.Page("pages/2_Fleet.py", title="Fleet", icon=":material/local_shipping:"),
     ],
-    "Insights": [ # the grou insight consistent of prices, forecast, savings
+    "Insights": [  # the group insight consisting of prices, forecast, savings
         st.Page("pages/1_Prices.py", title="Prices", icon=":material/show_chart:"),
         st.Page("pages/6_Forecast.py", title="Forecast", icon=":material/insights:"),
         st.Page("pages/5_Savings.py", title="Savings", icon=":material/savings:"),
     ],
-    "Settings": [ # settings group, company page and about 
+    "Settings": [  # settings group, company page and about
         st.Page("pages/7_Company.py", title="Company", icon=":material/storefront:"),
         about,
     ],
@@ -62,7 +63,7 @@ pages = {
 # position="hidden": Streamlit's own list of pages is hidden, because the
 # sidebar draws the menu itself (further below): the pages of each group under a small heading, and
 # under "Settings" also the tariff and "Data and sources", so everything is in one short list.
-navigation = st.navigation(pages, position="hidden") # returns the page the user picked 
+navigation = st.navigation(pages, position="hidden")  # returns the page the user picked
 highlight_page(navigation.url_path)   # the open page as a blue-teal pill in the menu (design.py)
 
 # Keep the prices up to date with Michael's function from BuildDB.py. It only downloads the missing hours
@@ -72,7 +73,9 @@ highlight_page(navigation.url_path)   # the open page as a blue-teal pill in the
 # does not have to wait for the download.
 
 
-@st.cache_resource # streamlit runs the function only once and returns the same object to every visitor. Every visitor share one updated record
+# Streamlit runs the function only once and returns the same
+# object to every visitor. Every visitor shares one updated record
+@st.cache_resource
 def background_update():
     """One record for the whole app, the same for every visitor: the update that runs in the background."""
     return {"thread": None, "started": None, "notice": None}
@@ -84,16 +87,16 @@ def update_data(record):
     First the new prices (BuildDB.py), then the price forecast for the two days after
     that: ml_model.py runs once a day, as soon as the new prices are in (modell.py, section 3).
     """
-    notice = BuildDB.update_if_needed() # download the missing hours. Returns None if everything goes well
+    notice = BuildDB.update_if_needed()  # download the missing hours. Returns None if everything goes well
     if notice and " for url" in notice:   # an error from the internet: without its long web address
         notice = notice.split(" for url")[0] + "). Using the last known data."
     record["notice"] = notice
-    if modell.forecast_due(): # saves and shows the message in the sidebar.
-        modell.update_forecast() # if todays forecast is still missing, run the ML model now
+    if modell.forecast_due():  # saves and shows the message in the sidebar.
+        modell.update_forecast()  # if today's forecast is still missing, run the ML model now
 
 
 @st.fragment(run_every=3)
-def wait_for_update(thread): 
+def wait_for_update(thread):
     """While the update runs: a small note in the sidebar, checked every 3 seconds.
 
     When the thread is done, the whole app runs again, so the page shows the new prices.
@@ -111,18 +114,20 @@ if database_ready():
     running = record["thread"] is not None and record["thread"].is_alive()
     # New prices are missing, and the last try is at least 30 minutes ago (like BuildDB.RETRY_INTERVAL_MIN)
     prices_due = not BuildDB.is_up_to_date() and (
-        record["started"] is None or datetime.now() - record["started"] >= timedelta(minutes=30)) 
+        record["started"] is None or datetime.now() - record["started"] >= timedelta(minutes=30))
     if not running and (prices_due or modell.forecast_due()):
-        record["started"] = datetime.now() # start a new update only if none is running and there is something to do (prices of forecast)
+        # start a new update only if none is running and there is something to do (prices or forecast)
+        record["started"] = datetime.now()
         # daemon=True: the thread stops when the app is closed
         record["thread"] = threading.Thread(target=update_data, args=(record,), daemon=True)
         record["thread"].start()
-    if record["thread"] is not None and record["thread"].is_alive(): # keep the thread running so the sidebar can show the note (line 189)
+    # keep the thread running so the sidebar can show the note (line 194)
+    if record["thread"] is not None and record["thread"].is_alive():
         updating = record["thread"]
     notice = record["notice"]
-    problem = modell.forecast_problem() # why the forecast is missing or none 
+    problem = modell.forecast_problem()  # why the forecast is missing or none
 
-init_state() # fills st.session_state with start values (only the first time)
+init_state()  # fills st.session_state with start values (only the first time)
 
 
 def remember_tariff():

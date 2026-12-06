@@ -1,7 +1,7 @@
 """
 Tests for status_at, changes and share_chargers in depot.py.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_depot.py
 """
 

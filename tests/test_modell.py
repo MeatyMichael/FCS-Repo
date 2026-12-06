@@ -1,7 +1,7 @@
 """
 Tests for modell.py: the notebook numbers and the live check of the forecasts.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_modell.py
 The live check is tested with made-up prices, so every expected number is known.
 """

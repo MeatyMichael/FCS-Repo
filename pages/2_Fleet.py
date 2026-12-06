@@ -25,7 +25,7 @@ from ui_helpers import (complete_rows, fleet_from_csv, fleet_overview, fleet_to_
 init_state()
 types = get_vehicle_types()
 
-vehicles = len(st.session_state.fleet.dropna(subset=["name"])) # number of vehicles that have a name 
+vehicles = len(st.session_state.fleet.dropna(subset=["name"]))  # number of vehicles that have a name
 page_header("Fleet", subtitle="Your vehicles and their usual week (km per weekday). Each evening, update how full "
                               "each battery is. Changes count right away; **Save changes** keeps them for next time.",
             status=badge(f"{vehicles} vehicles", "info", "local_shipping"))

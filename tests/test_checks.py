@@ -1,7 +1,7 @@
 """
 Tests for check_fleet, check_vehicle_types and check_tariffs in checks.py.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_checks.py
 """
 
