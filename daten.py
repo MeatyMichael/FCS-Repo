@@ -11,7 +11,7 @@ BuildDB.py's sample data, and the prices are made up (the sidebar says so).
 A new database starts with an empty fleet; BuildDB.py's sample fleet comes back with
 the button "Load the sample fleet" (load_sample_fleet()).
 
-AI notice: Code created with Claude (Anthropic). Reviewed and adapted by the Team 
+AI notice: Code created with Claude (Anthropic). Reviewed and adapted by the Team
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast

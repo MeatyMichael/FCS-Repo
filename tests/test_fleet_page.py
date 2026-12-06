@@ -2,7 +2,7 @@
 Tests for the Fleet page: the views, the button "Add a van", the fleet as a CSV file
 and the vehicle types.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_fleet_page.py
 """
 

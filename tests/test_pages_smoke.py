@@ -1,7 +1,7 @@
 """
 Smoke tests: every page runs without crashing (with the sample data).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_pages_smoke.py
 (conftest.py runs them in an empty folder, so the sample fleet and made-up prices are used.)
 """

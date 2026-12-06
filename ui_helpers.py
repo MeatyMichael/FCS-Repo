@@ -9,19 +9,20 @@ AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
 
 from datetime import datetime, time, timedelta
 
-import math # The math module, here for math.ceil (round up) in charger_note
+import math  # The math module, here for math.ceil (round up) in charger_note
 
 import pandas as pd
 import streamlit as st
 
-import BuildDB # Michaels script used by download_prices() at the bottom 
-from checks import check_fleet # checks the inputs of the fleet table 
+import BuildDB  # Michael's script used by download_prices() at the bottom
+from checks import check_fleet  # checks the inputs of the fleet table
 from design import badge, card
 from daten import (KM_COLUMNS, STOP_COLUMNS, TZ, database_ready, get_fleet, get_prices, get_setting, get_tariffs,
                    get_temperatures, get_vehicle_types, load_sample_fleet, ml_forecast_until, published_until,
                    save_battery, save_charging_plan)
-from depot import make_plan, share_chargers # two functions from the simulated depot (depot.py)
-from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, sessions, swap_hours, winter_factors # linear program and its constants (ladeplanung.py)
+from depot import make_plan, share_chargers  # two functions from the simulated depot (depot.py)
+# linear program and its constants (ladeplanung.py)
+from ladeplanung import ETA, SWAP_FROM, SWAP_UNTIL, charger_use, plan_fleet, sessions, swap_hours, winter_factors
 
 # The choices of "Vans leave with" on the Plan page: 0 = just the next tour plus the
 # reserve (the rule of the linear program), or at least 50 %, 60 %, ..., 100 %
@@ -45,14 +46,16 @@ def init_state():
     # Only set a value if the key is missing, so a click does not reset it
     for key, value in defaults.items():
         if key not in st.session_state:
-            st.session_state[key] = value # stores the key value
-    if "tariff_id" not in st.session_state: # start value of the tariff comes from Michaels Database 
+            st.session_state[key] = value  # stores the key value
+    if "tariff_id" not in st.session_state:  # start value of the tariff comes from Michael's database
         # The tariff chosen last time (table settings). If it was deleted since, take the first one.
         ids = [int(i) for i in get_tariffs()["tariff_id"]]
-        saved = int(get_setting("selected_tariff", ids[0])) # the tariff stroed last time, if nothing is saved the first one
+        # the tariff stored last time, if nothing is saved the first one
+        saved = int(get_setting("selected_tariff", ids[0]))
         st.session_state.tariff_id = saved if saved in ids else ids[0]
     if "chargers" not in st.session_state:
-        st.session_state.chargers = int(get_setting("num_charging_stations", 4)) # number of chargers saved on the company page (4 as an example if nothing is saved) 
+        # number of chargers saved on the company page (4 as an example if nothing is saved)
+        st.session_state.chargers = int(get_setting("num_charging_stations", 4))
     if "fleet" not in st.session_state:
         st.session_state.fleet = get_fleet()
     if "leave_with" not in st.session_state:
@@ -61,23 +64,24 @@ def init_state():
         st.session_state.leave_with = min(LEAVE_CHOICES, key=lambda choice: abs(choice - saved))
     if "winter_mode" not in st.session_state:
         # Winter mode (Plan page) is on unless the user turned it off ("0" in the table settings)
-        st.session_state.winter_mode = get_setting("winter_mode", "1") == "1" # gives true or falls. 1 means the winter mode is on
+        # gives True or False. 1 means the winter mode is on
+        st.session_state.winter_mode = get_setting("winter_mode", "1") == "1"
 
 
-def no_fleet_yet(): # the following removes rows without a name 
+def no_fleet_yet():  # the following removes rows without a name
     """True while there are no vehicles (a new database starts without the sample fleet)."""
     return st.session_state.fleet.dropna(subset=["name"]).empty
 
 
 def load_sample():
     """Button "Load the sample fleet": BuildDB.py's 4 sample vehicles into the database and the app."""
-    load_sample_fleet() 
+    load_sample_fleet()
     st.session_state.fleet = get_fleet()
     st.session_state.pop("fleet_editor", None)   # the table on the Fleet page starts again with the new vans
     st.session_state.plans = []                  # a night started with the old fleet no longer fits
 
 
-def ask_for_fleet(page, steps=False): 
+def ask_for_fleet(page, steps=False):
     """What a page shows while there are no vehicles: add your own or load the sample.
 
     page: a short unique name for the keys, e.g. "home".

@@ -1,7 +1,7 @@
 """
 ladeplanung.py - the charging plan of every vehicle as a linear program.
 
-AI notice: Code created with Claude (Anthropic), Reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), Reviewed and adapted by Cosmo
 plan_vehicle() completes the team's skeleton; the rules follow ML_CONCEPT.md, step 6.
 
 The idea in one sentence: for every hour we decide how many kWh a vehicle

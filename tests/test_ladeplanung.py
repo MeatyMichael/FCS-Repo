@@ -1,7 +1,7 @@
 """
 Tests for the charging plan in ladeplanung.py (the linear program).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo 
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_ladeplanung.py
 """
 
