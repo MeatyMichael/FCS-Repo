@@ -1,7 +1,7 @@
 """
 Tests for the company form and the tariffs on pages/7_Company.py.
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
 Run them with:  pytest tests/test_company.py
 """
 
