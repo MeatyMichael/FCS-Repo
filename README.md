@@ -234,4 +234,4 @@ The plan runs until the end of day 3 (before about 13:00 until the end of day 2,
 
 The code in `BuildDB.py`, `ml_model.py`, `01_data_analysis.ipynb` and `02_ml_model.ipynb` was created with the help of Claude (Anthropic) and was reviewed and adapted by the team.
 
-The app code (`app.py`, `pages/`, `ui_helpers.py`, `design.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan ("Plan bis zur Abgabe", task A). Every file has a one-line AI notice at the top.
+The app code (`app.py`, `pages/`, `ui_helpers.py`, `design.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan. Every file has an AI notice at the top.
