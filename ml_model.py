@@ -30,7 +30,7 @@ Terms used throughout:
   anchor D+1     tomorrow: the last day whose prices are already known
   target D+h     the day to predict (h = 2 or 3)
 
-AI notice: Created with Claude (Anthropic), reviewed and adapted by Pauline Lily Schneider.
+"AI notice: Concept and model choice (baselines, Elastic Net, LightGBM) by Pauline Lily Schneider; code and comments generated with Claude (Anthropic), then run, checked and adapted by Pauline Lily Schneider."
 """
 
 import sqlite3
