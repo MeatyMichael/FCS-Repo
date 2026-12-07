@@ -24,11 +24,17 @@ Requirements: **Python 3.11 or newer** (Streamlit 1.67 does not install on older
 
 ```bash
 pip install -r requirements.txt
-python BuildDB.py                   # builds electricity_prices.db (first run: a few minutes)
-python ml_model.py                     # predicts D+2 and D+3, writes them to the table "predictions"
+
 python -m streamlit run app.py         # starts the app
 ```
+`BuildDB.py` and `ml_model.py` do **not** need to be run. The repository includes a prebuilt `electricity_prices.db`, and the app updates it by itself while running: it downloads the new prices (`BuildDB.update_if_needed()`) and then runs the forecast once a day (`modell.update_forecast()`, can take a minute). The page appears at once and is drawn again when the new data is in. Tomorrow's prices are published around 13:00, so the full forecast is available only after that. If the forecast stops because an input is missing (e.g. the German prices or the weather forecast were not published yet at the 13:00 download), the app downloads all market data again and tries once more, every 30 minutes until it works.
 
+**Optional: manual update.** To rebuild the database from scratch or refresh it without starting the app, run after approx. 13:00:
+
+```bash
+python BuildDB.py                     # first full build: a few minutes
+python ml_model.py                    # predicts D+2 and D+3, writes them to the table "predictions"
+```
 All files must be in the same folder as `electricity_prices.db`. Run `BuildDB.py` and then `ml_model.py` daily after approx. 13:00. Before that, tomorrow's prices are not published yet. While the app is running it does both by itself: it downloads the new prices (`BuildDB.update_if_needed()`) and then runs the forecast once a day (`modell.update_forecast()`, can take a minute). If the forecast stops because an input is missing (e.g. the German prices or the weather forecast were not published yet at the 13:00 download), the app downloads all market data again and tries once more, every 30 minutes until it works (2 Dec 2026). Running them by hand still works.
 
 ---
