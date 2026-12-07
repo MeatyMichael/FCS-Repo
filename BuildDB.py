@@ -26,7 +26,8 @@ and the "day after tomorrow" model is missing its most important feature.
 The app can also do this automatically (see guide 2 at the very bottom).
 
 Data sources: api.energy-charts.info (Fraunhofer ISE) and open-meteo.com, both CC BY 4.0
-AI notice: Created with Claude (Anthropic), reviewed and adapted by us.
+AI notice: Concept and data choice by the team; code and comments generated with
+Claude (Anthropic), then reviewed, tested and adapted by Michael Brauss
 On 30 Nov 2026 Claude added MAX_WAIT_S in fetch_json(), so the app never waits hours for an API.
 
 Installation:   pip install -r requirements.txt
