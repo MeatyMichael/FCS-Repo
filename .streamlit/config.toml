@@ -1,12 +1,11 @@
-# Look of the whole app: the VOLT design system (since 1 Dec 2026).
+# Look of the whole app: the VOLT design system.
 # A calm fleet-energy product: light grey-blue page, white cards, navy text,
 # one blue for actions, green only for savings and vehicles that are ready,
 # amber for warnings, red only for real problems.
 # Streamlit's own theme options; the few things a theme cannot do (white cards,
 # sidebar width, small menu headings) are in design.py.
-# # AI notice: created with Claude (Anthropic). Reviewed and adapted by Cosmo 
-# light and dark mode added by Claude (Anthropic). Reviewed and adapted by Cosmo on 29 Nov 2026.
-# Redesigned with Claude (Anthropic) on 1 Dec 2026: new colours, sizes and corners (Cosmo and Pauline's design brief).
+# AI notice: Design brief and mockup by Cosmo and Pauline; theme written with Claude (Anthropic);
+# tested in the running app and reviewed by Cosmo.
 #
 # Light and dark mode: because both [theme.light] and [theme.dark] exist,
 # the app follows the computer's setting (like macOS and iOS), and the user
@@ -59,7 +58,7 @@ grayBackgroundColor = "#EDF2F6"
 chartCategoricalColors = ["#2878E3", "#142B3B", "#7DB3F0", "#8B6CC9", "#2A9DA8", "#9AA8B6"]
 
 [theme.light.sidebar]
-# Since 2 Dec 2026 (Cosmo's mockup, with Claude): a dark navy sidebar in light mode too; the open page is a
+# From Cosmo's mockup: a dark navy sidebar in light mode too; the open page is a
 # blue-teal pill (design.highlight_page())
 backgroundColor = "#0E1B2E"
 secondaryBackgroundColor = "#1A2A40"
