@@ -1,7 +1,8 @@
 """
 Page 3 · Plan - when each vehicle charges, from tonight until the prices end (Cosmo).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 The page never computes a plan itself: it shows ui_helpers.fleet_plan() (plan_fleet() from
 ladeplanung.py), the same plan as on the Tonight and Depot pages, with the vehicles sharing the
 chargers (ui_helpers.charger_note()). From top to bottom: the answer in one sentence, the settings
@@ -126,6 +127,7 @@ for r in results:
     soc_departure = energy / r["battery_kwh"] * 100
     saved = r["arrival_chf"] - r["plan_chf"]
 
+    # cards = what the vehicle rows below show; rows = the table "All numbers" at the end of the page
     cards.append({"r": r, "sessions": sessions(hours, x, prices["is_forecast"]), "departure": departure,
                   "soc": soc_departure, "saved": saved})
     rows.append({
@@ -165,6 +167,7 @@ price_now = get_prices(st.session_state.tariff_id, now, now + timedelta(hours=1)
 # --- B. How good the plan is: four key figures ---------------------------------------------------
 # Show answer in a big number, saving as a share and all planned in kWh
 # (four key figure cards, the saving first)
+# Saving = cost of charging on arrival minus cost with the plan (same kWh, cheaper hours)
 saved_total = arrival_total - plan_total
 share = saved_total / arrival_total if arrival_total > 0 and saved_total > 0 else 0
 kwh_total = table["Before it leaves (kWh)"].sum() + table["Later nights (kWh)"].sum()
@@ -247,6 +250,7 @@ if note and note[0] == "caption":
     st.caption(note[1])
 # Where the forecast prices come from: our ML model, or a stand-in while it has not run
 if prices["is_forecast"].any():
+    # Does the ML forecast reach the end of the plan, or did last week's prices fill the gap?
     forecast_end = ml_forecast_until()
     if forecast_end is not None and forecast_end >= hours[-1]:
         st.caption("≈ = planned with forecast prices: our ML model (ml_model.py) predicts the days the "

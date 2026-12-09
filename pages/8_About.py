@@ -1,7 +1,8 @@
 """
 Page 8 · About - what the app does, how, and with which data (Cosmo).
 
-AI notice: Code created with Claude (Anthropic). Reviewed and edited by the team. The texts are original, but some sentences are inspired by the README.md of the GitHub repository.
+AI notice: Code and texts generated with Claude (Anthropic), summing up README.md; tested in the running
+app, reviewed and commented by Cosmo.
 The texts sum up README.md, so the problem, the data and the method can also
 be shown in the app and in the video (grading criteria 1, 2 and 5).
 """

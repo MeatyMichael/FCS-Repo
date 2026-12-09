@@ -2,7 +2,8 @@
 design.py - the VOLT design system: colours, the one block of CSS and the small building blocks
 that every page uses (page header, section header, key figure cards, status badges, cards).
 
-AI notice: Code created with Claude (Anthropic), from Cosmo's design brief and mockup.
+AI notice: Design brief and mockup by Cosmo and Pauline; code and comments generated with Claude
+(Anthropic); tested in the running app and reviewed by Cosmo.
 The theme itself (page colour, text, buttons, font, light and dark mode) is in .streamlit/config.toml.
 This file only adds what a Streamlit theme cannot do: white cards on the light grey page, the dark blue
 sidebar with the open page as a blue-teal pill (highlight_page()), the gradient card at the top of Home
@@ -198,6 +199,7 @@ def kpi_icon(label):
     """The (icon, colour) of a key figure from KPI_ICONS, or None."""
     if label in KPI_ICONS:
         return KPI_ICONS[label]
+    # No exact match: try the labels that only start with a known word, e.g. "Saved until Fri 24:00"
     for start, icon in KPI_ICONS.items():
         if label.startswith(start):
             return icon
@@ -219,6 +221,7 @@ def badge(text, tone="idle", icon=None):
 def page_header(title, subtitle=None, eyebrow=None, status=None):
     """The top of every page: a small grey line (date, company), the title, status badges on the right,
     and one short sentence under it. The title and the badges stay in one row while there is room."""
+    # One row: title on the left, status badges on the right (they wrap below on a narrow screen)
     top = st.container(horizontal=True, vertical_alignment="bottom", gap="medium")
     left = top.container(gap=None)
     if eyebrow:
@@ -248,6 +251,7 @@ def kpi(label, value, note=None, tone=None, help=None, parent=None):
             name, colour = icon
             text_colour, square = ICON_COLOURS[colour]
             st.html(f'<div class="kpi-icon" style="color:{text_colour};background:{square}">{name}</div>')
+        # With a tone the note is shown as a coloured delta under the figure (no arrow), otherwise as grey text
         if note and tone:
             st.metric(label, value, delta=note, delta_color=TONES[tone], delta_arrow="off", help=help)
         else:

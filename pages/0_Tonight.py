@@ -1,8 +1,8 @@
 """
-Page 0 · Tonight - the start page: tonight in the depot at a glance (role B, Cosmo).
+Page 0 · Tonight - the start page: tonight in the depot at a glance.
 
-AI notice: Code created with Claude (Anthropic), from team feedback and a design proposal from the team.
-Reviewed and adapted by Cosmo
+AI notice: Idea, requirements, feedback and a design proposal by the team; code and comments generated with
+Claude (Anthropic); tested in the running app, reviewed and commented by Cosmo.
 What tonight costs and saves at the top (four key figure cards), the charging schedule of the whole fleet
 with tonight's prices above it, then one card per vehicle with its battery on arrival (it can be changed
 right here), when it charges and how full it leaves. A big fleet gets a list instead.
@@ -179,6 +179,7 @@ def vehicle_card(v, parent):
         else:
             st.markdown("Nothing to charge, the battery is full enough.")
         # The night hour by hour: on the road, in the depot, charging
+        # (charging if the plan charges then, in the depot between arrival and departure, otherwise on the road)
         cells = pd.DataFrame({
             "ts": [hours[i] for i in strip],
             "state": ["charging" if i < v["dep_index"] and r["plan_kwh"][i] >= 0.05 else
@@ -206,6 +207,7 @@ if choice.endswith("List"):
     st.data_editor(pd.DataFrame(rows), key="tonight_list", hide_index=True, width="stretch",
                    disabled=["Vehicle", "Charges", "kWh", "CHF", "Leaves", "Leaves with", "Status"],
                    on_change=list_changed, args=([v["name"] for v in vehicles],),
+                   # Only "Arrives with" can be edited; list_changed() saves it and plans again
                    column_config={   # widths in pixels, so every column fits on a laptop
                        "Vehicle": st.column_config.TextColumn(width=110),
                        "Arrives with": st.column_config.NumberColumn(min_value=0, max_value=100, step=5,
@@ -247,6 +249,7 @@ with st.expander("More about tonight", icon=":material/info:"):
               delta_color="off", delta_arrow="off")
     # Winter mode: the temperature on the road on the day of the first tour, is
     # important because the weather can impact how effective the battery of an EV is.
+    # factors = {date: (temperature, factor)} from winter mode, or None if it is switched off
     factors = plan["factors"]
     day = first_leave.date()
     if factors is None:

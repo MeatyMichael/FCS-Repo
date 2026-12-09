@@ -1,10 +1,11 @@
 """
-ui_helpers.py - small helpers shared by all pages (role B, Cosmo).
+ui_helpers.py - small helpers shared by all pages.
 
 This file helps define code used by all pages of the app (mainly for UI (user interface) and UE (user experience)).
 It continues to be improved and adapted depending on the needs of the team.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 """
 
 from datetime import datetime, time, timedelta
@@ -95,6 +96,7 @@ def ask_for_fleet(page, steps=False):
         st.markdown("VOLT plans each vehicle's charging into the cheapest hours of the night. For that it needs "
                     "your vehicles: add your own, or try VOLT with a sample fleet of 4 delivery vehicles "
                     "(you can change or delete them later).")
+        # Two ways to start: the sample fleet (one click) or the Fleet page to enter your own vehicles
         left, right, _ = st.columns([1.2, 1.2, 1.6], vertical_alignment="center")
         left.button("Load the sample fleet", type="primary", icon=":material/science:", on_click=load_sample,
                     key=f"sample-{page}", width="stretch")
@@ -220,6 +222,7 @@ def charger_note(plan):
     have = "1 charger" if chargers == 1 else f"{chargers} chargers"
     use = charger_use(plan["results"])        # chargers in use in every hour
     swap = f"{clock(SWAP_FROM)} and {clock(SWAP_UNTIL)}"   # "07:30 and 17:00"
+    # Too few chargers even for the shared plan: warn. Enough, but shared: only a short note
     if len(use) and use.max() > chargers + 0.01:
         return "warning", (f"{have} {'is' if chargers == 1 else 'are'} not enough to charge every vehicle in "
                            f"time: this plan needs up to {math.ceil(use.max() - 0.01)} at the same time "
@@ -262,6 +265,7 @@ def tonight_overview(plan):
     hours = list(prices["ts"])
     rp_kwh = list(prices["rp_kwh"])
     is_forecast = list(prices["is_forecast"])
+    # "Tonight" ends at noon tomorrow, so the morning hours before the departures count too
     night_end = datetime.combine(plan["start"].date() + timedelta(days=1), time(12, 0), tzinfo=TZ)
     vehicles = []
     for r in plan["results"]:
@@ -273,6 +277,7 @@ def tonight_overview(plan):
         # Charge level when it leaves = battery at the end of the last hour before the departure
         energy = r["curve"][dep_index - 1] if dep_index > 0 else r["battery_percent"] / 100 * r["battery_kwh"]
         vehicles.append({
+            # Tonight's numbers of this vehicle: kWh and cost until it leaves, and the same for charging on arrival
             "r": r, "name": r["name"], "departure": departure, "dep_index": dep_index,
             "sessions": sessions(hours[:dep_index], x[:dep_index], is_forecast[:dep_index]),
             "kwh": kwh, "chf": sum(x[i] * rp_kwh[i] / 100 for i in tonight),
@@ -292,6 +297,7 @@ def tonight_overview(plan):
     arrival_chf = sum(v["arrival_chf"] for v in planned)
     # The same kWh at the average price "on arrival" (each van charges the moment it is plugged in)
     on_arrival = kwh_tonight * arrival_chf / arrival_kwh if arrival_kwh > 0 else chf_tonight
+    # planned = vehicles that charge tonight; problems = vehicles without a possible plan
     return {"vehicles": vehicles, "planned": planned, "problems": [v for v in vehicles if v["r"]["error"]],
             "kwh": kwh_tonight, "chf": chf_tonight, "on_arrival": on_arrival, "saved": on_arrival - chf_tonight,
             "whole_plan": sum(v["r"]["arrival_chf"] - v["r"]["plan_chf"] for v in planned),
@@ -337,6 +343,7 @@ def night_plans(plan):
     if len(planned) > chargers and note and note[0] == "caption":
         swap = {hour for hour, can_swap in zip(hours, swap_hours(hours)) if can_swap}   # 07:30-17:00
         sessions_of = share_chargers(blocks_of, {r["name"]: r["power_kw"] for r in planned}, chargers, swap)
+    # One depot plan per vehicle (depot.make_plan) for the Live depot page
     plans, blocks_of_van_id = [], {}
     for r in planned:
         departure, _ = departure_of(r, plan)
@@ -433,6 +440,7 @@ def chosen_tariff():
 
 def describe_tariff(tariff):
     """The tariff in one short sentence, e.g. for the sidebar."""
+    # e.g. "+12.0 Rp./kWh on the exchange price, +4.0 from 17:00 to 21:00"
     text = f"+{tariff['surcharge_rp_kwh']:.1f} Rp./kWh on the exchange price"
     if not pd.isna(tariff["peak_surcharge_rp_kwh"]):
         text += (f", +{tariff['peak_surcharge_rp_kwh']:.1f} from "
@@ -448,6 +456,7 @@ def price_levels(prices):
     Like the traffic lights on a smart meter: the colours are relative to
     the hours shown, not fixed limits.
     """
+    # The cheapest third of the hours shown is green, the most expensive third red, the rest orange
     low = prices.quantile(1 / 3)
     high = prices.quantile(2 / 3)
     levels = []
@@ -591,6 +600,7 @@ def fleet_to_csv(fleet):
         if column not in fleet:
             fleet[column] = None
     names = {**CSV_NAMES, **CSV_OPTIONAL}
+    # Rename the database columns to the readable CSV names, times as text
     table = fleet[list(names)].rename(columns=names)
     for column in TIME_COLUMNS:
         table[column] = [t.strftime("%H:%M") if not pd.isna(t) else "" for t in table[column]]
@@ -635,6 +645,7 @@ def fleet_from_csv(file):
     # Back to the column names of the database
     names = {**CSV_NAMES, **CSV_OPTIONAL}
     fleet = table[list(names.values())].rename(columns={csv: ours for ours, csv in names.items()})
+    # Clean the cells: no spaces around names, times and numbers in the types the table needs
     fleet["name"] = fleet["name"].str.strip()
     fleet["type"] = fleet["type"].str.strip()
     for column in ["depot_arrival", "depot_departure"] + list(CSV_OPTIONAL):

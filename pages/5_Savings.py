@@ -1,7 +1,8 @@
 """
-Page 5 · Savings - what smart charging would have saved with real prices (role B, Cosmo).
+Page 5 · Savings - what smart charging would have saved with real prices.
 
-AI notice: Code created with Claude (Anthropic).
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed and commented by Cosmo.
 It replays the last weeks night by night with the real exchange prices from
 electricity_prices.db and the fleet from the Fleet page: once charging the
 moment each van is plugged in, once with the linear program in ladeplanung.py
@@ -164,6 +165,7 @@ section("For a bigger depot", "For example a parcel depot with 40 electric vans.
         + ("Based on the last 12 months." if whole_year else
            f"Based on the last {period}; prices change with the seasons, so 12 months are more exact."))
 with card("bigger-depot"):
+    # Scale the saving per van and year up to the number of vans on the slider
     slider, result = st.columns([2, 1], vertical_alignment="center")
     size = slider.slider("Vans in the depot", min_value=1, max_value=200, value=40,
                          help="Vans with routes and batteries like yours, on average.")
@@ -183,6 +185,7 @@ with st.expander("How this is calculated"):
 - **Not included:** grid fees for the highest power peak, battery wear, chargers shared by several vans.
 """
     )
+    # Add up the nights per month ("2026-11") for the table
     months = nights.groupby(nights["night"].dt.strftime("%Y-%m"))[["kwh", "on_arrival", "plan", "saved"]].sum()
     st.dataframe(months.reset_index(), hide_index=True, width="stretch",
                  column_config={"night": "Month",

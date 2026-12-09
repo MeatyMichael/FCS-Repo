@@ -1,7 +1,8 @@
 """
 Page 7 · Company - the company's profile, depot and electricity tariffs (Cosmo).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 
 Why there is no login: each company runs its own copy of the app with its
 own electricity_prices.db, so nobody else sees its vans. The profile is
@@ -106,6 +107,7 @@ edited = st.data_editor(
         "peak_end": st.column_config.NumberColumn("Peak until", min_value=1, max_value=24, step=1, format="%d:00",
                                                   width=100, help="The peak tariff ends at this hour."),
     })
+# Check the edited table; the Save button stays grey while there are errors
 tariff_errors = check_tariffs(edited, st.session_state.tariff_id)
 if tariff_errors:
     st.error("Please check the tariffs:\n\n- " + "\n- ".join(tariff_errors))

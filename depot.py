@@ -1,10 +1,11 @@
 """
-depot.py - the simulated depot, light version (role B, Cosmo).
+depot.py - the simulated depot, light version.
 
 This is our answer to the professor's "simulate the connection": no real
 chargers, but a simulated clock and a status per vehicle.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 Test: `pytest tests/test_depot.py`.
 """
 
@@ -102,9 +103,11 @@ def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
             for name in share:
                 pieces[name].append((hour, hour + min(share[name], 1.0) * one_hour, kwh_of[name][hour]))
             continue
+        # Day: a van that needs the whole hour keeps one charger for the full hour
         whole = [name for name in share if share[name] >= 0.999]
         for name in whole:
             pieces[name].append((hour, hour + one_hour, kwh_of[name][hour]))
+        # The other vans share the chargers that are left, one after the other
         rest = [name for name in share if name not in whole]
         free = max(chargers - len(whole), 0)
         total = sum(share[name] for name in rest)
@@ -116,6 +119,7 @@ def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
         # Vans that go on charging in the next hour stand at the end of the line, the others at the start.
         later = [name for name in rest if hour + one_hour in kwh_of[name]]
         first = [name for name in rest if name not in later and hour - one_hour in kwh_of[name]]
+        # Give every van a start position on the line of free charger time (1.0 = one charger for one hour)
         start = {}
         position = 0.0
         for name in first + [n for n in rest if n not in later and n not in first]:
@@ -129,10 +133,13 @@ def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
         # Back from the line to minutes: a piece that crosses from one charger to the next is
         # split. It is never longer than an hour, so its two parts never overlap in time.
         for name in rest:
+            # How long this van charges in this hour, as a share of the hour
             length = share[name] * stretch
             if length <= 0:
                 continue
             begin, end = start[name], start[name] + length
+            # Which charger it starts on; if the session runs past the end of that
+            # charger's hour, the rest continues on the next charger from minute 0
             charger = min(math.floor(begin), free - 1)
             parts = [(begin - charger, min(end - charger, 1.0))]
             if end - charger > 1.0 + 1e-9:
@@ -146,12 +153,13 @@ def share_chargers(blocks_of, power_of, chargers, swap_hours=None):
     for name, parts in pieces.items():
         sessions[name] = []
         for begin, end, kwh in sorted(parts):
-            if sessions[name] and begin - sessions[name][-1][1] <= timedelta(seconds=1):  # unpacks last session
+            # This piece starts when the last one ends: join them into one session
+            if sessions[name] and begin - sessions[name][-1][1] <= timedelta(seconds=1):
                 old_begin, _, old_kwh = sessions[name][-1]
                 sessions[name][-1] = (old_begin, end, old_kwh + kwh)
             else:
                 sessions[name].append((begin, end, kwh))
-    return sessions  # returns van names
+    return sessions  # van name -> list of (begin, end, kWh)
 
 
 def _sessions(plan):
@@ -215,6 +223,7 @@ def status_at(plans, now):
     result = {}
     for plan in plans:
         # Datetimes can be compared with < just like numbers
+        # Before the first session / after the last one / inside a session / between two sessions
         if now < plan["start"]:
             result[plan["name"]] = "scheduled"
         elif now >= plan["end"]:
@@ -243,6 +252,7 @@ def changes(plans, old_now, new_now):
     messages = []
     for name in after:
         if after[name] != before.get(name):   # the status changed in this step
+            # Pick the message: back to charging, waiting for a charger, or the normal status text
             if before.get(name) == "paused" and after[name] == "charging":
                 messages.append(f"{name} charges again")
             elif after[name] == "paused" and waits_for_charger(plan_of[name], new_now):

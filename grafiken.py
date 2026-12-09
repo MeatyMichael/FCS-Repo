@@ -1,7 +1,8 @@
 """
 grafiken.py - the charts of the app (Charts).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app and reviewed by Cosmo.
 Every function takes DataFrames and returns an Altair chart; the page shows
 it with st.altair_chart(chart). The price chart of the Prices page is drawn with Matplotlib
 in pages/1_Prices.py (gradient_bars() below colours its charging bars).
@@ -105,6 +106,7 @@ def fleet_load_chart(load, prices):
     if len(first_forecast) and first_forecast[0] > 0:
         bridge = prices.loc[[first_forecast[0] - 1]].assign(price="forecast")
         prices = pd.concat([prices, bridge])
+    # Stacked bars: the kWh of every vehicle in each hour, one colour per vehicle
     bars = alt.Chart(load).mark_bar().encode(
         x=alt.X("ts:T", title=None, axis=alt.Axis(format="%a %H:%M", tickCount=8, grid=False, labelColor=LINE,
                                                   domain=False, ticks=False)),
@@ -151,6 +153,7 @@ def battery_chart(hours, percent, reserve_percent):
         tooltip=[alt.Tooltip("ts:T", title="Time", format="%a %H:%M"),
                  alt.Tooltip("percent:Q", title="Charge level (%)", format=".0f")],
     )
+    # A dashed line at the reserve, with its name at the right end
     reserve_data = pd.DataFrame({"reserve": [reserve_percent], "label": [f"reserve {reserve_percent:.0f} %"]})
     reserve = alt.Chart(reserve_data).mark_rule(color=LINE, strokeDash=[4, 4]).encode(y="reserve:Q")
     name = alt.Chart(reserve_data).mark_text(align="right", baseline="bottom", dy=-4, color=LINE, fontSize=11).encode(
@@ -259,6 +262,7 @@ def battery_bar(arrives, leaves, needs):
         base.transform_filter(alt.datum.part == "arrives with").mark_bar(height=10, cornerRadius=5, color="#5B6B7F"),
         base.transform_filter(alt.datum.part == "charges tonight").mark_bar(height=10, cornerRadius=5,
                                                                             color=charging_fill()))
+    # Grey track from 0 to 100 %, the battery bar on top, and a tick where the next tour's need lies
     track = alt.Chart(pd.DataFrame({"start": [0], "end": [100]})).mark_bar(
         height=10, cornerRadius=5, color=IDLE).encode(x=alt.X("start:Q", scale=scale, axis=None), x2="end:Q")
     need = alt.Chart(pd.DataFrame({"needs": [needs]})).mark_tick(color=LINE, thickness=2, size=18).encode(
@@ -277,6 +281,7 @@ def hour_strip(cells):
     df["ts_end"] = df["ts"] + pd.Timedelta(minutes=52)
     first, last = df["ts"].min(), df["ts"].max() + pd.Timedelta(hours=1)
     ticks = [_vega_time(t) for t in pd.date_range(first, last, freq="4h")]   # a label every 4 hours
+    # The three states of the strip, in the order of the legend
     states = ["on the road", "in the depot", "charging"]
     base = alt.Chart(df).encode(
         x=alt.X("ts:T", title=None, scale=alt.Scale(domain=[_vega_time(first), _vega_time(last)]),
@@ -354,12 +359,14 @@ def savings_growth(nights):
     fill = alt.Gradient(gradient="linear", x1=1, x2=1, y1=1, y2=0,   # light at the bottom, stronger at the top
                         stops=[alt.GradientStop(color="rgba(32, 164, 106, 0.02)", offset=0),
                                alt.GradientStop(color="rgba(32, 164, 106, 0.28)", offset=1)])
+    # The saving grows night by night: x = the night, y = the total saved so far
     base = alt.Chart(nights).encode(
         x=alt.X("night:T", title=None, axis=alt.Axis(format="%d %b", grid=False, labelColor=LINE, tickCount=6)),
         y=alt.Y("saved_so_far:Q", title=None,
                 axis=alt.Axis(labelExpr="'CHF ' + datum.label", labelColor=LINE, domain=False, ticks=False,
                               tickCount=4, gridDash=[2, 3])))
     area = base.mark_area(color=fill, line={"color": GREEN, "strokeWidth": 2}, interpolate="monotone")
+    # The night closest to the mouse pointer, for the dot and the tooltip
     nearest = alt.selection_point(nearest=True, on="pointerover", fields=["night"], empty=False)
     tooltip = [alt.Tooltip("night:T", title="Night", format="%a %d %b %Y"),
                alt.Tooltip("saved:Q", title="Saved that night (CHF)", format=".2f"),
@@ -420,6 +427,7 @@ def price_curve(prices, charging, domain, ml_until=None, now=None):
                    {"ts": ts + pd.Timedelta(hours=1), "rp_kwh": price, "source": source, "order": 2 * n + 1}]
     line_data = pd.DataFrame(points)
     scale_x = alt.Scale(domain=[_vega_time(first), _vega_time(last)])
+    # Over more than one night the axis also shows the weekday
     long_range = last - first > pd.Timedelta(hours=20)
     x_axis = alt.Axis(format="%a %H:%M" if long_range else "%H:%M", grid=False, labelColor=LINE, tickCount=6)
     sources = ["Published", "ML forecast", "Last week's prices"]
@@ -472,6 +480,7 @@ def vehicle_timeline(rows, domain):
     (e.g. "36 kWh · CHF 12.91"). domain: (first, last) of the time axis, e.g. 16:00 to 08:00.
     """
     first, last = _local(list(domain))
+    # One row per vehicle: a grey track for the whole night, the charging sessions on top, the label at the right
     names = [row["name"] for row in rows]
     scale_x = alt.Scale(domain=[_vega_time(first), _vega_time(last)])
     x_axis = alt.Axis(format="%H:%M", grid=False, domain=False, ticks=False, labelColor=LINE, tickCount=5,
@@ -479,6 +488,7 @@ def vehicle_timeline(rows, domain):
     y = alt.Y("name:N", sort=names, title=None,
               axis=alt.Axis(domain=False, ticks=False, labelFontWeight=600, labelPadding=12, labelLimit=110))
     track = pd.DataFrame({"name": names, "start": first, "end": last})
+    # One bar per charging session (a vehicle can have several in one night)
     bars = pd.DataFrame([{"name": row["name"], "start": start, "end": end, "kwh": kwh}
                          for row in rows for start, end, kwh, _ in row["sessions"]],
                         columns=["name", "start", "end", "kwh"])

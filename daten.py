@@ -11,7 +11,8 @@ BuildDB.py's sample data, and the prices are made up (the sidebar says so).
 A new database starts with an empty fleet; BuildDB.py's sample fleet comes back with
 the button "Load the sample fleet" (load_sample_fleet()).
 
-AI notice: Code created with Claude (Anthropic). Reviewed and adapted by the Team
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app and reviewed by the team.
 
 What the pages use:
     get_prices(tariff_id, start, end) -> DataFrame ts, eur_mwh, rp_kwh, is_forecast
@@ -88,10 +89,12 @@ def _start_empty(connection):
     """
     if not START_EMPTY or connection.execute("SELECT 1 FROM settings WHERE name = 'fleet_started'").fetchone():
         return
+    # Delete the vans only if they are still exactly the sample vans (nobody has changed them yet)
     names = sorted(row[0] for row in connection.execute("SELECT name FROM vehicles"))
     if names == sorted(van[0] for van in BuildDB.SAMPLE_FLEET):
         connection.execute("DELETE FROM schedule")
         connection.execute("DELETE FROM vehicles")
+    # Remember that this was done, so it never happens again for this database
     connection.execute("INSERT OR REPLACE INTO settings VALUES ('fleet_started', '1')")
 
 
@@ -149,13 +152,16 @@ def save_tariffs(tariffs):
     user typed in or changed gets the source "OWN", so the app no longer calls it an
     example. Only call this when check_tariffs() found no problems.
     """
+    # The tariffs as they are in the database now, looked up by their number
     stored = get_tariffs().set_index("tariff_id")
     kept = [int(i) for i in tariffs["tariff_id"].dropna()]   # the tariffs that are still there
     connection = _connect()
     cursor = connection.cursor()
+    # 1. Delete the tariffs the user removed from the table
     for tariff_id in stored.index:
         if int(tariff_id) not in kept:
             cursor.execute("DELETE FROM tariffs WHERE tariff_id = ?", (int(tariff_id),))
+    # 2. Add new tariffs and update the others (these columns are compared to see if a tariff changed)
     numbers = ["surcharge_rp_kwh", "peak_surcharge_rp_kwh", "peak_start", "peak_end"]
     for _, row in tariffs.iterrows():
         peak = not pd.isna(row["peak_surcharge_rp_kwh"])     # check_tariffs(): all three or none
@@ -231,6 +237,7 @@ def save_fleet(fleet, types):
     table again. Vans keep their number (vehicle_id), new vans get a new one.
     Only call this when check_fleet() found no problems.
     """
+    # The vans table shows the type's name; the database stores its number (type_id)
     type_id_of = dict(zip(types["name"], types["type_id"]))
     connection = _connect()
     cursor = connection.cursor()
@@ -297,9 +304,11 @@ def save_vehicle_types(types):
     kept = [int(i) for i in types["type_id"].dropna()]   # the types that are still there
     connection = _connect()
     cursor = connection.cursor()
+    # 1. Delete the types the user removed from the table
     for (type_id,) in cursor.execute("SELECT type_id FROM vehicle_types").fetchall():
         if type_id not in kept:
             cursor.execute("DELETE FROM vehicle_types WHERE type_id = ?", (type_id,))
+    # 2. Insert new types (no type_id yet) and update the existing ones
     for _, row in types.iterrows():
         values = (str(row["name"]).strip(), float(row["battery_kwh"]), float(row["consumption_kwh_100km"]),
                   float(row["charging_power_kw"]))
@@ -348,6 +357,7 @@ def _prices_from_database(hours):
     """
     # The database stores UTC text, so we look the hours up the same way
     keys = hours.tz_convert("UTC").strftime(TIME_FORMAT)
+    # The same hours one week earlier, used as a stand-in when no forecast exists
     keys_week_before = (hours - pd.Timedelta(days=7)).tz_convert("UTC").strftime(TIME_FORMAT)
 
     connection = _connect()  # also makes sure the table predictions exists
@@ -517,6 +527,7 @@ def get_forecast_history():
         "ts": pd.to_datetime(stored["time_utc"], utc=True).dt.tz_convert(TZ),
         "predicted": stored["predicted_rp_kwh"],
     })
+    # The real prices as a Series with the hour (Swiss time) as index, as modell.check_forecasts() expects
     hours = pd.to_datetime(known["time_utc"], utc=True).dt.tz_convert(TZ)
     actual = pd.Series(known["price_rp_kwh"].to_numpy(), index=pd.DatetimeIndex(hours))
     return forecasts, actual
@@ -527,6 +538,7 @@ def data_source():
     if not database_ready():
         return ("No prices in electricity_prices.db yet, so they are made up. "
                 "Download them with the button below, or run `python BuildDB.py` (a few minutes).")
+    # Real prices exist: say until when, and warn if they are more than a day old
     last = _last_known_hour()
     text = f"Real prices until {last:%a %d %b %H:00}."
     if last < datetime.now(TZ) - timedelta(days=1):
@@ -540,12 +552,14 @@ def save_charging_plan(blocks_of_van):
     blocks_of_van: dictionary vehicle_id -> list of (ts, kwh) from the planner.
     Old plans stay in the table (created_at tells them apart).
     """
+    # All rows of one plan share the time it was saved (part of the table's key)
     created = datetime.now(TZ).astimezone(ZoneInfo("UTC")).strftime(TIME_FORMAT)
     rows = []
     for van_id, blocks in blocks_of_van.items():
         for ts, kwh in blocks:
             rows.append((created, int(van_id), ts.tz_convert("UTC").strftime(TIME_FORMAT), kwh))
     connection = _connect()
+    # One row per van and charging hour: (saved at, vehicle_id, hour in UTC, kWh)
     connection.executemany("INSERT OR REPLACE INTO charging_plan VALUES (?, ?, ?, ?)", rows)
     connection.commit()
     connection.close()

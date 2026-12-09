@@ -1,7 +1,8 @@
 """
 modell.py - how good is the price forecast? The numbers for the Forecast page.
 
-AI notice: Code created with Claude (Anthropic), Reviewed and adapted by Cosmo
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app and reviewed by Cosmo.
 
 The forecast itself comes from ml_model.py: every day after about 13:00
 it predicts the two days after the last known day and appends them to the table
@@ -80,6 +81,7 @@ def notebook_results(period):
     """
     first = 0 if period == "Development" else 2   # where the period starts in the tuples above
     rows = []
+    # For each horizon: the better of the two simple rules is the benchmark to beat
     for i, horizon in enumerate(HORIZONS):
         best_rule = min(NOTEBOOK_MAE[rule][first + i] for rule in RULES)
         for model, values in NOTEBOOK_MAE.items():
@@ -153,8 +155,10 @@ def charging_hours(checked, fleet):
     """
     if fleet.empty:
         return pd.Series(True, index=checked.index)
+    # The charging hours run from the earliest arrival in the evening to the latest departure in the morning
     arrival = min(t.hour for t in fleet["depot_arrival"])
     departure = max(t.hour for t in fleet["depot_departure"])
+    # On a weekday where some van does not drive (0 km), the whole day counts
     free_weekdays = [day for day, column in enumerate(KM_COLUMNS) if (fleet[column] == 0).any()]
     hour = checked["hour"]
     return (hour >= arrival) | (hour < departure) | checked["date"].dt.day_of_week.isin(free_weekdays)
@@ -184,6 +188,7 @@ def summary(checked):
             "copy_rule": mae["copy_rule"],
             "last_week": mae["last_week"],
             "best_rule": "Copy of D+1" if best == "copy_rule" else "Last week",
+            # improvement 0.2 = the model's error is 20 % smaller than the better rule's
             "improvement": 1 - mae["predicted"] / mae[best] if mae[best] > 0 else 0.0,
             "days_better": (per_day["predicted"] < per_day[best]).mean(),
         })

@@ -1,7 +1,8 @@
 """
 checks.py - input checks for the fleet table, the vehicle types and the tariffs.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed and commented by Cosmo.
 Test: `pytest tests/test_checks.py`.
 """
 
@@ -172,10 +173,12 @@ def check_vehicle_types(edited, stored, fleets):
                 errors.append(f"{name}: the {label} must be more than 0")
 
     # Rule 3: a deleted type (in the database, but no longer in the table) must not be used
+    # The type numbers that are still in the edited table
     kept = [int(i) for i in edited["type_id"].dropna()]
     for _, vehicle_type in stored.iterrows():
         if int(vehicle_type["type_id"]) in kept:
             continue
+        # Collect the names of all vans (in any fleet table) that still use this deleted type
         vans = []
         for fleet in fleets:
             for van, type_name in zip(fleet["name"], fleet["type"]):
@@ -230,6 +233,7 @@ def check_tariffs(edited, chosen_id):
             errors.append(f"{name}: a peak tariff needs the peak surcharge, “from” and “until” "
                           "(or leave all three empty)")
         elif all(filled):
+            # All three peak columns are filled: check the surcharge and that the peak hours make sense
             start, end = tariff["peak_start"], tariff["peak_end"]
             if tariff["peak_surcharge_rp_kwh"] < 0:
                 errors.append(f"{name}: the peak surcharge must be 0 or more")

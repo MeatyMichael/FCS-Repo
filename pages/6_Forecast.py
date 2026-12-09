@@ -1,7 +1,8 @@
 """
 Page 6 · Forecast - how good is our price forecast? (Cosmo)
 
-AI notice: Code created with Claude (Anthropic). Reviewed and adapted by Cosmo
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed and commented by Cosmo.
 The forecast itself comes from ml_model.py, which stores it in the table
 predictions. modell.py measures how good it is: the test from the notebook
 02_ml_model.ipynb, and a live check of the stored forecasts against the real
@@ -135,6 +136,7 @@ else:  # there is something to compare
     # The real price and our forecast, hour by hour, for the last two weeks
     horizon = st.segmented_control("Forecast for", list(table.index), default=table.index[0], required=True,
                                    format_func=lambda h: f"{HORIZON_NAMES[h]} ({h})")
+    # Only the chosen horizon, and only the last 14 days, so the chart stays readable
     shown = checked[checked["horizon"] == horizon]
     shown = shown[shown["ts"] > shown["ts"].max() - pd.Timedelta(days=14)]
     with card("live-check"):
@@ -144,6 +146,7 @@ else:  # there is something to compare
 
 # --- 4. Where the forecast is used --------------------------------------------------
 section("Where the app uses it")
+# until = the last hour of the newest stored forecast, or None
 if until is not None:
     st.markdown(f"The newest forecast reaches until **{until:%a %d %b %H:00}**. The Plan page uses it for "
                 "the hours after the published prices and marks them with ≈.")

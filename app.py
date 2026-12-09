@@ -4,7 +4,8 @@ app.py is the entry point of the app: page setup, menu and sidebar as well as ot
 Start the app with:  python -m streamlit run app.py
 (all files in the same folder as electricity_prices.db, see BuildDB.py)
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 """
 # threading lets python run a second task at the same time as the page. In this case the price download below.
 import threading
