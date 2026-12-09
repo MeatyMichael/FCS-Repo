@@ -164,7 +164,7 @@ The full plan (grid, features, models, walk-forward evaluation, charging LP, pol
 
 | | Development (Mar 2025 – May 2026) | Hold-out (May – Nov 2026, run once) |
 |---|---|---|
-| D+2, LightGBM | 0.87 (+26 %) | 1.48 (+8 %) |
+| D+2, LightGBM | 0.87 (+26 %) | 1.48 (+9 %) |
 | D+3, LightGBM | 1.05 (+30 %) | 1.79 (+22 %) |
 
 The hold-out includes a doubling of the price level. Relative to the price level the error stays at about 9 % (D+2) and 11 % (D+3); the lead over copying the known day shrinks because that period was driven more by a persistent price level than by weather. Known weak spots: sunny spring Sundays and holidays with negative prices, and sudden level jumps. Details and possible improvements: `02_ml_model.ipynb`.
