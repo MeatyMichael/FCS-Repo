@@ -6,7 +6,8 @@ The layout follows these points:
 first the answer the people and companies look for, then the night hour by hour,
 followed by the next night displayed as a chart.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 The hours of tonight stand in one row that scrolls sideways on a phone, like the hourly row of a weather app.
 The chart of the next night: published prices are solid bars, hours the exchange has not published yet
 (ML forecast, ≈) are light and hatched, and the hours the plan charges are blue (grafiken.gradient_bars()).
@@ -158,6 +159,7 @@ ax.grid(axis="y", color=grafiken.LINE, alpha=0.25)      # thin help lines
 ax.set_axisbelow(True)                                  # help lines behind the bars
 ax.tick_params(length=0, colors=grafiken.LINE)          # no tick marks, grey numbers
 # The legend under the chart: only what the chart shows
+# Patch = a coloured square in the legend, Line2D = a short line
 legend = [Patch(color=grafiken.GREY, label="published price")]
 if not forecast.empty:
     legend.append(Patch(facecolor=to_rgba(grafiken.GREY, 0.3), edgecolor=grafiken.GREY, hatch="///",

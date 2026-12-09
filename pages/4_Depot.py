@@ -1,7 +1,8 @@
 """
 Page 4 · Depot - the depot displayed like a smart home app (Cosmo).
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 It uses soc_at(), status_at(), changes(), events_until() and load_kw() from depot.py.
 "Live depot" plays tonight's plan as a simulated night: one tile per van (a van that waits for a free
 charger says so, a van that is not back yet says "On the road"), a timeline of the night and the

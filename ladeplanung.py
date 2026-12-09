@@ -1,7 +1,8 @@
 """
 ladeplanung.py - the charging plan of every vehicle as a linear program.
 
-AI notice: Code created with Claude (Anthropic), Reviewed and adapted by Cosmo
+AI notice: Idea and requirements by the team (starting skeleton in the team plan); code and comments
+generated with Claude (Anthropic); tested in the running app and reviewed by Cosmo.
 plan_vehicle() completes the team's skeleton; the rules follow ML_CONCEPT.md, step 6.
 
 The idea in one sentence: for every hour we decide how many kWh a vehicle
@@ -194,9 +195,11 @@ def plan_together(prices, rules, chargers, eta=ETA, swap=None):
     held = np.zeros((n, width))
     for j, (_, night) in enumerate(night_list):
         held[night, n * k + j] = 1
+    # Keep only the night hours (outside 07:30-17:00) and allow at most `chargers` y = 1 in each
     night_hours = [t for t in range(n) if not swap[t]]
     rows.append(held[night_hours])
     b += [chargers] * len(night_hours)
+    # Each y is between 0 and 1; integrality below makes it exactly 0 or 1
     bounds += [(0, 1)] * m
 
     costs = np.concatenate([np.tile(prices, k), np.zeros(m)])   # y itself costs nothing
@@ -322,6 +325,7 @@ def vehicle_hours(van, hours, factors=None):
     start, end = hours[0], hours[-1] + timedelta(hours=1)
     # Times when the vehicle is on the road: from ... until ...
     away = [(start - timedelta(days=1), datetime.combine(start.date(), van["depot_arrival"], tzinfo=TZ))]
+    # Go through the days of the plan and collect one tour per day with km > 0
     tours = []
     day = start.date() + timedelta(days=1)
     while day < end.date() or (day == end.date() and end.time() > van["depot_departure"]):
@@ -329,6 +333,7 @@ def vehicle_hours(van, hours, factors=None):
         if km > 0:
             leave = datetime.combine(day, van["depot_departure"], tzinfo=TZ)
             back = datetime.combine(day, van["depot_arrival"], tzinfo=TZ)
+            # Winter mode: more kWh per km on cold days (1.0 = normal)
             factor = factors[day][1] if factors and day in factors else 1.0
             kwh = km * van["consumption_kwh_100km"] / 100 * factor
             stop_from, stop_until = van.get("stop_from"), van.get("stop_until")   # None = no day stop
@@ -434,6 +439,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
     swap = swap_hours(hours)      # the hours in which somebody can move a van to another charger
     results, rules_of = [], []
     for _, van in vehicles.iterrows():
+        # Turn the percentages of the fleet table into kWh for the linear program
         battery = van["battery_kwh"]
         e_start = van["battery_percent"] / 100 * battery
         e_reserve = van["min_reserve_percent"] / 100 * battery
@@ -452,6 +458,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
             first_kwh = trips[0][2] if trips else 0
             error = (f"needs {first_kwh + e_reserve:.0f} kWh for its next tour with the reserve, "
                      f"more than it can charge in time. Check its km, reserve or charger.")
+        # Everything the pages need about this vehicle, in one dictionary
         results.append({
             "name": van["name"],
             "vehicle_id": van.get("vehicle_id"),
@@ -480,6 +487,7 @@ def plan_fleet(vehicles, prices, leave_with_percent=0, factors=None, chargers=No
             plans = plan_together(price, [rules_of[i] for i in ok], chargers, swap=swap)
         except ValueError:
             return results   # not enough chargers for every tour: charger_use() shows it
+        # Replace the single plans with the shared ones and recompute their cost and battery curve
         for i, plan in zip(ok, plans):
             r = results[i]
             r["plan_kwh"] = plan

@@ -1,7 +1,7 @@
 """
 Tests for the company form and the tariffs on pages/7_Company.py.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo
+AI notice: Tests generated with Claude (Anthropic) from the team's requirements; reviewed by Cosmo.
 Run them with:  pytest tests/test_company.py
 """
 
@@ -16,6 +16,7 @@ APP = str(Path(__file__).parent.parent / "app.py")
 
 def open_company_page():
     """Start the whole app and go to the Company page."""
+    # AppTest runs the app like a browser would, but without one, and lets the test click and type
     at = AppTest.from_file(APP, default_timeout=60).run()
     return at.switch_page("pages/7_Company.py").run()
 
@@ -23,6 +24,7 @@ def open_company_page():
 def test_save_company():
     """Fill in the form and save: the name then shows in the sidebar."""
     at = open_company_page()
+    # Find each field by its label and type into it; click() + run() presses the button and redraws the page
     [t for t in at.text_input if t.label == "Company name"][0].input("Muster Transport AG")
     [t for t in at.text_input if t.label == "Email"][0].input("fleet@muster.ch")
     [b for b in at.button if b.label == "Save changes"][0].click().run()

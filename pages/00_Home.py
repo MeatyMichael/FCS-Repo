@@ -1,8 +1,8 @@
 """
 Page 00 · Home - the landing page: only what matters tonight, in a few seconds.
 
-AI notice: Code created with Claude (Anthropic), for a lean and intuitive landing page inspired by Cosmo's mockup.
-The code has been reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team, layout from Cosmo's mockup; code and comments generated with
+Claude (Anthropic); tested in the running app, reviewed and commented by Cosmo.
 It shows one answer in a blue-teal card (when to charge tonight, what it costs and saves, whether every vehicle
 is ready, and a ring with the saving in %), one button to start the night, four key figures, when each vehicle
 charges, what needs attention, and the price curve: tonight, or the next days, where the prices come from the
@@ -79,9 +79,11 @@ with st.container(key="hero"):
             st.html(f'<span class="pill bad">⚠ {len(problems)} of {len(vehicles)} vehicles cannot be ready '
                     'in time</span>')
         else:
+            # All ready: name the first departure, so the user knows the deadline
             first = min(v["departure"] for v in vehicles)
             st.html(f'<span class="pill">✓ All {len(vehicles)} vehicles ready · first leaves '
                     f'{first:%a %H:%M}</span>')
+        # The buttons in one row: start the night on the Live depot page, or open the details
         actions = st.container(horizontal=True, gap="small")
         if actions.button("Start tonight", type="primary", icon=":material/play_arrow:",
                           help="Send tonight's plan to the depot and watch each van charge, hour by hour."):
@@ -163,6 +165,7 @@ with card("price-curve"):
                            for i, kwh in enumerate(v["r"]["plan_kwh"]) if kwh >= 0.05})
     st.altair_chart(grafiken.price_curve(prices, charging, domain, ml_until, now), width="stretch")
     # The legend names only what the curve shows: last week's prices appear only without a new forecast
+    # Only the hours inside the chart decide which legend entries are needed
     shown = prices[(prices["ts"] >= domain[0]) & (prices["ts"] < domain[1])]
     stand_in = shown["is_forecast"] & (shown["ts"] > ml_until if ml_until is not None else True)
     legend = [":blue[■] the fleet charges", ":gray[━] published by the exchange"]

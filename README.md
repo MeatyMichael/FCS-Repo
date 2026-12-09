@@ -24,18 +24,42 @@ Requirements: **Python 3.11 or newer** (Streamlit 1.67 does not install on older
 
 ```bash
 pip install -r requirements.txt
-python BuildDB.py                   # builds electricity_prices.db (first run: a few minutes)
-python ml_model.py                     # predicts D+2 and D+3, writes them to the table "predictions"
+
 python -m streamlit run app.py         # starts the app
 ```
+`BuildDB.py`, `ml_model.py` and `modell.py` do **not** need to be run by the user. The repository includes a prebuilt `electricity_prices.db`, and the app updates it by itself while running: it downloads the new prices (`BuildDB.update_if_needed()`) and then runs the forecast once a day (`modell.update_forecast()`, can take a minute). The page appears at once and is drawn again when the new data is in. Tomorrow's prices are published around 13:00, so the full forecast is available only after that. If the forecast stops because an input is missing (e.g. the German prices or the weather forecast were not published yet at the 13:00 download), the app downloads all market data again and tries once more, every 30 minutes until it works.
 
-All files must be in the same folder as `electricity_prices.db`. Run `BuildDB.py` and then `ml_model.py` daily after approx. 13:00. Before that, tomorrow's prices are not published yet. While the app is running it does both by itself: it downloads the new prices (`BuildDB.update_if_needed()`) and then runs the forecast once a day (`modell.update_forecast()`, can take a minute). If the forecast stops because an input is missing (e.g. the German prices or the weather forecast were not published yet at the 13:00 download), the app downloads all market data again and tries once more, every 30 minutes until it works (2 Dec 2026). Running them by hand still works.
+**Optional: manual update.** To rebuild the database from scratch or refresh it without starting the app, run after approx. 13:00:
+
+```bash
+python BuildDB.py                     # first full build: a few minutes
+python ml_model.py                    # predicts D+2 and D+3, writes them to the table "predictions"
+```
+All files must be in the same folder as `electricity_prices.db`. Run them after approx. 13:00: before that, tomorrow's prices are not published yet.
 
 ---
 
 ## Part 1: Data preparation (`BuildDB.py`)
 
 `BuildDB.py` downloads all market and weather data, prepares the features for the ML model and stores everything in one SQLite database, `electricity_prices.db`. It also creates the tables the app works with.
+
+### How the database works
+
+**What it is based on.** The database is [SQLite](https://www.sqlite.org): one file, no database server, built into Python (`sqlite3`). `BuildDB.py` fills it with `pandas` (`DataFrame.to_sql()`), and the app and `ml_model.py` read it with SQL queries (`pd.read_sql()`). The data comes from two free public APIs: day-ahead prices from Energy-Charts (Fraunhofer ISE) and weather from Open-Meteo (see the table below).
+
+**How it is built.** `build_database()` runs five steps:
+
+1. **Prices** (`load_prices()`): Swiss and German day-ahead prices, in blocks of 90 days with a pause between requests (the API allows only a few per minute). 15-minute prices are averaged to hours and converted from €/MWh to Rp./kWh (÷ 10 × 0.94). Example: 100 €/MWh = 9.4 Rp./kWh.
+2. **Measured weather** (`load_weather()`): one request for all 15 locations, then averaged per group.
+3. **Past weather forecasts** (`load_weather_forecasts()`): the weather as it was forecast 1, 2 and 3 days before each hour.
+4. **ML table** (`build_ml_data()`): one row per hour from 2024 until 3 days ahead. Prices, weather and forecasts are joined on the hour, then the calendar (hour, weekday, holidays) and the earlier prices (24, 48 and 168 hours before) are added. Hours in the future have no price yet: these are the hours the model predicts.
+5. **Write** all market tables (replaced each time) and create the app tables if they are missing.
+
+**Updating only what is missing.** A daily run does not download two years again. Each step first reads what is already stored and asks the API only from 14 days before the last stored day (the exchange sometimes corrects recent values). Old and new rows are joined; where they overlap, the new value wins.
+
+**How the app keeps it up to date.** On every page load the app asks `BuildDB.is_up_to_date()` (one SQL query: do the Swiss prices reach the end of today, or the end of tomorrow after 13:00?). If not, `update_if_needed()` runs `build_database()` in a background thread. A lock makes sure only one update runs at a time, it tries at most every 30 minutes, and it never raises an error: without internet the app keeps the old data.
+
+**How the app tables are linked.** Every van has a type (`vehicles.type_id` → `vehicle_types`) and one row of km per weekday (`schedule`, deleted together with the van). Charging plans and forecasts keep the time they were made (`created_at`) in their key, so old ones are kept and can be compared later. The app reads and writes these tables only through `daten.py`, with `?` placeholders in every SQL statement (no SQL injection). All times are stored in UTC.
 
 ### Data sources
 
@@ -151,21 +175,42 @@ The full plan (grid, features, models, walk-forward evaluation, charging LP, pol
 | `01_data_analysis.ipynb` | preliminary data analysis: data quality, price drivers, where the savings are |
 | `02_ml_model.ipynb` | features, five models, walk-forward evaluation, error analysis, hold-out |
 | `ml_model.py` | daily run: trains the final LightGBM on the latest 365 days and appends D+2 / D+3 predictions to `predictions` |
+| `modell.py` | part of the app: starts `ml_model.py` once a day by itself and checks the stored forecasts against the real prices (Forecast page) |
+
+**Nothing to run by hand:** the app starts `ml_model.py` by itself once a day after the new prices are in (via `modell.py`). `modell.py` is not a script; the app imports it.
 
 **Approach:** the model predicts all 24 hourly prices of D+2 and D+3 as the change vs. the last known day (D+1), from weather forecasts (wind and solar proxies, heating degrees), recent price shapes and the calendar. Prices are scaled robustly (asinh/MAD); all fitted parts are refitted monthly on the previous 365 days (walk-forward), so no test data leaks into training.
+
+### How the model works
+
+**What it is based on.** The model is [LightGBM](https://lightgbm.readthedocs.io), a gradient-boosting model: many small decision trees, each one correcting the errors of the trees before it. `02_ml_model.ipynb` compared it with two simple rules ("copy of D+1", "last week"), an average daily profile and a linear model (Elastic Net, scikit-learn); LightGBM had the smallest error. It learns from `ml_data` in `electricity_prices.db`.
+
+**Three words used throughout:** issue date **D** = the day the forecast is made (about 13:00); anchor **D+1** = tomorrow, the last day whose prices are known; target **D+h** = the day to predict (h = 2 or 3).
+
+**What `ml_model.py` does every day:**
+
+1. **Grid.** Prices and weather become one row per day and one column per hour (local time). On the 25-hour day the two 02:00 values are averaged; on the 23-hour day the missing 02:00 is filled from its neighbours.
+2. **Weather features.** Wind speed becomes a rough share of turbine capacity (speed³ ÷ 12³, 0 below 3 m/s and above 25 m/s), radiation a share of solar capacity (÷ 1000 W/m²), temperature heating degrees (how far it is below 15 °C). Each comes as the value of the hour, the daily average and the change from D+1.
+3. **Price scaling.** Prices are scaled with asinh((price − median) ÷ (1.4826 × MAD)). Median and MAD are hardly moved by a few extreme hours, and asinh also works for negative prices, so spikes do not dominate the training.
+4. **Target.** The model does not predict the price itself, but how far each hour is from the average of D+1. Tomorrow's level is already known; only the change has to be learned. The price features are relative to that average too: the same hour on D+1, the same hour a week before, the German price gap, and whether the level rose from D to D+1.
+5. **Training.** One model per horizon, on the 365 days before D. Monotone constraints: more wind or sun may only lower the predicted price, more heating demand may only raise it. Early stopping on the last 60 days decides the number of trees; then the model is trained again on all days.
+6. **No leakage.** Only rows whose target day is at most D+1 are used for training: those prices were known at 13:00 on day D. If an input for today is missing (e.g. the weather forecast), the script stops with "Features missing" instead of guessing.
+7. **Store.** The prediction is turned back into Rp./kWh and appended to the table `predictions` with the time it was made. Old forecasts are never overwritten, so the Forecast page can compare them with the real prices later.
+
+**How the app uses it.** `daten.get_prices()` takes real prices where they exist and the newest forecast after that; the Plan page marks forecast hours with ≈. The app starts `ml_model.py` by itself once a day when new prices are in (`modell.update_forecast()`); until a forecast exists, the price of the same hour one week earlier stands in.
 
 **Results** (MAE in Rp./kWh in the fleet's charging hours; improvement over the better simple rule, "copy of D+1" or "last week"):
 
 | | Development (Mar 2025 – May 2026) | Hold-out (May – Nov 2026, run once) |
 |---|---|---|
-| D+2, LightGBM | 0.87 (+26 %) | 1.48 (+8 %) |
+| D+2, LightGBM | 0.87 (+26 %) | 1.48 (+9 %) |
 | D+3, LightGBM | 1.05 (+30 %) | 1.79 (+22 %) |
 
 The hold-out includes a doubling of the price level. Relative to the price level the error stays at about 9 % (D+2) and 11 % (D+3); the lead over copying the known day shrinks because that period was driven more by a persistent price level than by weather. Known weak spots: sunny spring Sundays and holidays with negative prices, and sudden level jumps. Details and possible improvements: `02_ml_model.ipynb`.
 
 ## Part 3: App
 
-The app is a Streamlit multipage app: `app.py` sets up the page, the menu and the sidebar, and each page is one file in `pages/`. Start it with `python -m streamlit run app.py` after `python BuildDB.py` has built the database. Without the database the app still runs, with made-up prices, and says so in the sidebar. The fleet starts empty (2 Dec 2026): Home, Tonight, Charging plan and Live depot ask for the vehicles and offer **Load the sample fleet** (BuildDB.py's 4 sample vehicles, `daten.load_sample_fleet()`), so a new user does not mistake the sample for their own fleet. The app takes BuildDB.py's sample vans out only once, and only while they are unchanged (`daten._start_empty()`).
+The app is a Streamlit multipage app: `app.py` sets up the page, the menu and the sidebar, and each page is one file in `pages/`. Start it with `python -m streamlit run app.py` (the repository includes a prebuilt `electricity_prices.db`). Without the database the app still runs, with made-up prices, and says so in the sidebar. The fleet starts empty: Home, Tonight, Charging plan and Live depot ask for the vehicles and offer **Load the sample fleet** (BuildDB.py's 4 sample vehicles, `daten.load_sample_fleet()`), so a new user does not mistake the sample for their own fleet. The app takes BuildDB.py's sample vans out only once, and only while they are unchanged (`daten._start_empty()`).
 
 ### Pages
 
@@ -173,12 +218,12 @@ The app opens on **Home**, the landing page at the top of the menu. Below it the
 
 | Page | What it shows | Grading point |
 |---|---|---|
-| **Home** | The landing page: only what matters tonight. One sentence (when the fleet charges tonight, what it costs and how much less than charging on arrival), whether every vehicle is ready, the button "Start tonight", the saving until the end of the plan, the cheapest hour, and only the things that need attention (a vehicle that cannot be ready, too few chargers, made-up prices). Below it the price curve: tonight, or the next days, where a blue band shows which hours come from the ML forecast of `ml_model.py` and the green bands show when the plan charges. `SHOW_PRICE_CURVE = False` at the top of the file gives the lean version without the curve. | 1, 3, 5 |
+| **Home** | The landing page: only what matters tonight. One sentence (when the fleet charges tonight, what it costs and how much less than charging on arrival), whether every vehicle is ready, the button "Start tonight", the saving until the end of the plan, the cheapest hour, and only the things that need attention (a vehicle that cannot be ready, too few chargers, made-up prices). Below it the price curve: tonight, or the next days, where a blue band shows which hours come from the ML forecast of `ml_model.py` and the green bands show when the plan charges. | 1, 3, 5 |
 | **Tonight** | "Tonight's charging plan": four key figures (charging cost tonight, saved compared with charging on arrival, energy scheduled, fleet readiness), the charging schedule (tonight's price hour by hour, green where the fleet charges, above a timeline of every vehicle: plugged in, charging, leaving), and one card per vehicle with its battery on arrival (it can be changed right there and is saved), a battery bar, when it charges, a small strip of the night hour by hour and how full it leaves. More than 6 vehicles: a list instead of cards. Folded away: the cheapest hour, the first departure, winter mode. Buttons "Start tonight" (Live depot page), "Charging plan" and "Prices". | 1, 3, 4 |
 | **Prices** | Four key figures (the cheapest hour tonight, the price when all vans are back, what waiting saves per kWh, the average tonight), tonight hour by hour in traffic-light colours (one row that scrolls sideways on a phone, like a weather app), and the next night as one chart across midnight (published prices solid, hours the exchange publishes only at about 13:00 light and hatched with ≈ = ML forecast, the hours the plan charges in green, all vans in the depot shaded blue). | 1, 3 |
 | **Fleet** | The vehicles as an editable table (arrival, departure, charge on arrival, reserve, km per weekday) with input checks: a read-only Overview (battery, range, next route, week chart) and two views to edit (vehicles with their optional day stop / weekly routes). A day stop (columns "Stop from" / "Stop until") is optional: the vehicle comes back to the depot during the day (e.g. 12:00–13:00) and leaves again. Sort by clicking a column name; download the fleet as a CSV file or load vans from one (e.g. from Excel). The buttons "Add a van" and "Delete a van" (on a Mac the delete key does not delete rows in the table), and "Load the sample fleet" while there are no vehicles. The company can add its own vehicle types (battery, consumption, charging power). Saved to the tables `vehicles`, `schedule` and `vehicle_types`. | 2, 4 |
 | **Plan** | The charging plan of each vehicle from tonight until the prices end (`ui_helpers.plan_end()`: the end of day 3 after about 13:00, the end of day 2 before), from the linear program in `ladeplanung.py`. At the top the settings in one card, then four key figures (saved until the end of the plan, cost with the plan, energy planned, fleet readiness), a table "Night by night" (energy, cost, vehicles charging and average price of each night) and one row per vehicle with its charging night by night, how full it leaves and its saving. Setting "Vans leave with", a switch "Winter mode" (on cold days each tour needs more energy, from the temperature forecast in the table `weather`: +1.5 % per degree below 15 °C, at most +50 %), a switch "Our plan / Charging on arrival" for the chart, the charge level of one vehicle over the whole plan, CSV download. "Start tonight" saves the plan in `charging_plan` and opens the Depot page with it. | 3, 4, 5 |
-| **Live depot** | The simulated depot (the professor's "simulate the connection"): a clock that runs by itself ("Play the night") or hour by hour, one tile per van (on the road, waiting, charging, paused, ready), the live power and notifications. | 4 |
+| **Live depot** | The simulated depot: a clock that runs by itself ("Play the night") or hour by hour, one tile per van (on the road, waiting, charging, paused, ready), the live power and notifications. | 4 |
 | **Savings** | The last 4 weeks, 3 months or 12 months replayed night by night with the real prices and the same linear program: four key figures (total saved, cost with the plan, energy charged, saving per van and year), the saving growing night by night, a heatmap of the average price by weekday and hour (green = cheap, red = expensive), and the saving for a bigger depot. | 1, 2, 3 |
 | **Forecast** | How good the price forecast is: the notebook test (1.5 years) and a live check of the stored forecasts against the real prices (`modell.py`). | 5 |
 | **Company** | The company profile, the number of chargers (saved in `settings`) and the electricity tariffs of the company as an editable table (surcharge, peak surcharge and peak hours, saved in `tariffs`). The tariff box in the sidebar chooses one of them. | 4 |
@@ -232,6 +277,17 @@ The plan runs until the end of day 3 (before about 13:00 until the end of day 2,
 
 ## Use of generative AI
 
-The code in `BuildDB.py`, `ml_model.py`, `01_data_analysis.ipynb` and `02_ml_model.ipynb` was created with the help of Claude (Anthropic) and was reviewed and adapted by the team.
+**Tool.** Claude (Anthropic), used through claude.ai. The video's voice-over is our own.
 
-The app code (`app.py`, `pages/`, `ui_helpers.py`, `design.py`, `checks.py`, `depot.py`, `daten.py`, `ladeplanung.py`, `grafiken.py`, `modell.py`, and `tests/`) was created with Claude (Anthropic); Cosmo reviewed it and adapted parts of it. `ladeplanung.py` completes the starting skeleton from the team plan. Every file has an AI notice at the top.
+| Part | Files | Done by the team | Generated with Claude |
+|---|---|---|---|
+| Idea and planning | not in the repo | chose the idea (Swiss electricity prices, then charging for e-van fleets), set the requirements, split the roles and took the decisions | suggested project ideas; drafted a project plan, a pitch deck and a task handbook |
+| Data | `BuildDB.py` | concept and choice of data (team); reviewed, tested and adapted by Michael Brauss | code and comments |
+| ML model | `01_data_analysis.ipynb`, `02_ml_model.ipynb`, `ml_model.py` | concept and model choice, running, checking and adapting: Pauline Lily Schneider | code and comments |
+| App | `app.py`, `pages/`, `ui_helpers.py`, `daten.py`, `ladeplanung.py`, `checks.py`, `depot.py`, `modell.py`, `grafiken.py`, `design.py`, `.streamlit/config.toml` | requirements and feedback in many rounds (team); design brief and mockup (Cosmo, Pauline); every version tested in the running app and reviewed (Cosmo); own explanatory comments (Cosmo) | the code, the docstrings, most comments and the texts shown in the app |
+| Tests | `tests/` | reviewed (Cosmo) | the 190 automated tests |
+| README | `README.md` | Parts 1 and 2 by the data and ML members of the team; the whole file reviewed by the team | Part 3 (the app) and the sections "How the database works" and "How the model works" |
+
+**How we checked the AI output.** We used every page in the running app after each change and gave feedback until it worked as we wanted; 190 automated tests (`pytest`) and a style check (`flake8`) run on the code; the forecast was compared with the walk-forward test in `02_ml_model.ipynb`.
+
+**In the code.** Every file starts with an AI notice that says who had the idea or set the requirements, what Claude generated, and who tested and reviewed it.

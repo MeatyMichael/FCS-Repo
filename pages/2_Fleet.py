@@ -1,7 +1,8 @@
 """
-Page 2 · Fleet - the vehicles, editable like a spreadsheet (role B, Cosmo).
+Page 2 · Fleet - the vehicles, editable like a spreadsheet.
 
-AI notice: Code created with Claude (Anthropic), reviewed and adapted by Cosmo.
+AI notice: Idea and requirements by the team; code and comments generated with Claude (Anthropic); tested in
+the running app, reviewed, commented and adapted by Cosmo.
 The vans are read from and saved to the tables vehicles and schedule in
 electricity_prices.db. The input checks are in checks.py.
 A read-only Overview and two views to edit (vehicles with their optional day stop, weekly routes),
@@ -139,6 +140,7 @@ if VIEWS[view] is None:
         column_config={
             # Narrow enough that all 7 columns fit next to the menu;
             # "In the depot" is wider, for a day stop like "18:00 – 07:00, 12–13"
+            # Read-only overview: one line per van with its battery, range and the km of the next days
             "Van": st.column_config.TextColumn("Van", width=95),
             "Type": st.column_config.TextColumn("Type", width=180),
             "Depot": st.column_config.TextColumn("In the depot", width=150,
@@ -214,6 +216,7 @@ complete = complete_rows(edited)
 b1, b2, _ = st.columns([1, 1, 3])   # two narrow columns for the buttons, the wide third stays empty
 # Saving is only allowed when the checks found nothing (errors is empty)
 if b1.button("Save changes", type="primary", disabled=bool(errors), width="stretch"):
+    # Write the table to the database, show a short confirmation and load it again
     save_fleet(complete, types)
     st.session_state.fleet_message = f"Saved {len(complete)} vehicles."
     reload_from_database()
@@ -250,6 +253,7 @@ with st.expander("Vehicle types: battery, consumption, charging power",
         column_config={
             "type_id": None,           # hidden: the database needs the number, the user does not
             "name": st.column_config.TextColumn("Type", required=True, width=220),
+            # min_value and max_value stop impossible numbers already while typing
             "battery_kwh": st.column_config.NumberColumn(
                 "Battery (kWh)", min_value=0.1, max_value=1000, step=0.1, format="%g", width=120,
                 help="Usable battery size from the data sheet, e.g. 45 kWh."),
@@ -280,6 +284,7 @@ with st.expander("Vehicle types: battery, consumption, charging power",
         st.session_state.types_open = True
         start_editor_again()
         st.rerun()
+    # Undo: a new editor key throws away what was typed and shows the stored types again
     if c2.button("Undo", key="undo_types", width="stretch"):
         st.session_state.types_version = st.session_state.get("types_version", 0) + 1
         st.rerun()
@@ -294,6 +299,7 @@ with st.expander("Download or load the fleet (CSV file, e.g. for Excel)"):
                               key=f"fleet_upload_{st.session_state.get('fleet_uploads', 0)}",
                               help="The file needs the same columns as the table: Van, Type, Arrives, Leaves, "
                                    "Charge %, Reserve %, Mon ... Sun. Download the fleet first to get an example.")
+    # fleet_from_csv() checks the file; nothing changes until the user presses the button below
     if upload is not None:
         vans, problem = fleet_from_csv(upload)
         if problem:
