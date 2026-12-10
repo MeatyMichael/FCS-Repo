@@ -1,5 +1,7 @@
 # ML Concept: Price Model and Charging Plan
 
+#AI notice: Concept and model choice by Pauline Lily Schneider; text drafted with Claude (Anthropic), then checked and adapted by Pauline Lily Schneider.
+
 ## Overview
 
 Every day at 13:00 (Swiss time) the model predicts all 24 hourly Swiss day-ahead
@@ -7,8 +9,6 @@ prices of the **day after tomorrow** and the **day after that**, *relative to th
 last known day*. A small linear program per vehicle then decides how many kWh to
 charge in which hour of the vehicle's downtime. Models are validated walk-forward,
 and the final verdict is a policy backtest: how much money the plan would have saved.
-
-#AI notice: Concept and model choice by Pauline Lily Schneider; text drafted with Claude (Anthropic), then checked and adapted by Pauline Lily Schneider.
 
 | Term | Definition |
 |---|---|
