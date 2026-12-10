@@ -281,13 +281,13 @@ The plan runs until the end of day 3 (before about 13:00 until the end of day 2,
 
 | Part | Files | Done by the team | Generated with Claude |
 |---|---|---|---|
-| Idea and planning | not in the repo | chose the idea (Swiss electricity prices, then charging for e-van fleets), set the requirements, split the roles and took the decisions | suggested project ideas; drafted a project plan, a pitch deck and a task handbook |
+| Idea and planning | not in the repo | chose the idea (Swiss electricity prices, then charging for e-van fleets), set the requirements, split the roles and took the decisions | drafted a project plan, a pitch deck and a task handbook |
 | Data | `BuildDB.py` | concept and choice of data (team); reviewed, tested and adapted by Michael Brauss | code and comments |
 | ML model | `01_data_analysis.ipynb`, `02_ml_model.ipynb`, `ml_model.py` | concept and model choice, running, checking and adapting: Pauline Lily Schneider | code and comments |
-| App | `app.py`, `pages/`, `ui_helpers.py`, `daten.py`, `ladeplanung.py`, `checks.py`, `depot.py`, `modell.py`, `grafiken.py`, `design.py`, `.streamlit/config.toml` | requirements and feedback in many rounds (team); design brief and mockup (Cosmo, Pauline); every version tested in the running app and reviewed (Cosmo); own explanatory comments (Cosmo) | the code, the docstrings, most comments and the texts shown in the app |
+| App | `app.py`, `pages/`, `ui_helpers.py`, `daten.py`, `ladeplanung.py`, `checks.py`, `depot.py`, `modell.py`, `grafiken.py`, `design.py`, `.streamlit/config.toml` | requirements and feedback in many rounds (team); design brief and mockup (Cosmo, Pauline); every version tested in the running app and reviewed as well as adapted (Cosmo); own explanatory comments (Cosmo) | the code, the docstrings, most comments and the texts shown in the app |
 | Tests | `tests/` | reviewed (Cosmo) | the 190 automated tests |
 | README | `README.md` | Parts 1 and 2 by the data and ML members of the team; the whole file reviewed by the team | Part 3 (the app) and the sections "How the database works" and "How the model works" |
 
 **How we checked the AI output.** We used every page in the running app after each change and gave feedback until it worked as we wanted; 190 automated tests (`pytest`) and a style check (`flake8`) run on the code; the forecast was compared with the walk-forward test in `02_ml_model.ipynb`.
 
-**In the code.** Every file starts with an AI notice that says who had the idea or set the requirements, what Claude generated, and who tested and reviewed it.
+**In the code.** Every file starts with an AI notice that says who had the idea or set the requirements, what Claude generated, and who tested, adapted and reviewed it.
