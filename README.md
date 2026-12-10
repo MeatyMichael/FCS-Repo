@@ -1,6 +1,7 @@
 # Smart Charging for Electric Fleets
 
 A Streamlit app that plans **when** a company's electric vehicles should charge so that charging is as cheap as possible, while every vehicle still has enough battery for its next trip.
+---
 AI notice: This ReadMe was written by Claude, checked and adjusted by the team
 
 ## The problem
