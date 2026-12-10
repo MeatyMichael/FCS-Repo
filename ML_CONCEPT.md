@@ -1,5 +1,6 @@
 # ML Concept: Price Model and Charging Plan
 
+# AI notice: Concept and model choice by Pauline Lily Schneider; text drafted with Claude (Anthropic), then checked and adapted by Pauline Lily Schneider.
 
 ## Overview
 
